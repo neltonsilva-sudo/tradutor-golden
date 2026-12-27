@@ -2,7 +2,7 @@
 // Guarda o app inteiro no aparelho para abrir sem internet. Só é ligado no app instalado (ver instalar.js).
 const FILES = {
  "acoustics.js": "aa5d8face01a8549",
- "app.js": "34c114e4459d129a",
+ "app.js": "ad25a25e77ec0381",
  "brain-data.js": "2ef7244d608244c5",
  "brain.js": "6ed23d80bb1f6cfa",
  "brain3d.js": "fd1ff80217a1bffc",

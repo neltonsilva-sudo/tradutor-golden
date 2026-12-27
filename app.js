@@ -141,7 +141,7 @@ function show(o) {
   if (o.a.gap != null) w.push(`pausa de ${o.a.gap.toFixed(1).replace('.', ',')} s entre eles`);
   $('why').textContent = `Medi ${w.join(', ')}.` + (o.kind !== 'latido' ? ` O tipo de som foi reconhecido como ${o.kind}; as barras acima valem para latidos.` : '');
   $('learned').textContent = '';
-  if (teach && LABEL[o.context] && o.kind === 'latido') { o.who = S.dog; o.y = LABEL[o.context]; keep(); fixes(); $('phrase').textContent = `Aprendi: ${OUT[o.y].toLowerCase()} de ${nameOf(dog())}.`; $('sub').textContent = 'Modo treino ligado. Pode deixar latir mais.'; face(S.dog, undefined, 'Aprendendo este latido', 'yes'); return Promise.resolve(); }
+  if (teach && o.kind === 'latido') { o.who = S.dog; o.y = LABEL[o.context] || null; keep(); fixes(); $('phrase').textContent = o.y ? `Aprendi: ${OUT[o.y].toLowerCase()} de ${nameOf(dog())}.` : `Guardei a voz de ${nameOf(dog())}.`; $('sub').textContent = o.y ? 'Modo treino ligado. Pode deixar latir mais.' : 'Se souber o que ele queria, toque no significado certo para eu aprender também.'; face(S.dog, undefined, 'Aprendendo este latido', 'yes'); return Promise.resolve(); }
   fixes(); S.log.unshift({ scene: o.scene, t: o.t, text: o.phrase, label: o.label, sure: !guess, dog: many && o.sureWho ? nameOf(d) : '' }); S.log.length = Math.min(S.log.length, 60); save(); log();
   return teach ? Promise.resolve() : say(o.phrase, many && o.sureWho && !guess ? nameOf(d) : '');
 }
@@ -367,7 +367,7 @@ $('cardDel').onclick = () => {
   if (last) blank('Cadastro excluído. Pode deixar latir.', 'Eu escuto, interpreto e respondo em voz alta.');
   nets = null; save(); $('card').close(); dogsUI(); retrain(); log();
 };
-function teachUI() { const ok = LABEL[context]; $('teach').disabled = !ok; if (!ok) teach = $('teach').checked = false; $('teachText').textContent = ok ? `Guardar cada latido como ${OUT[ok].toLowerCase()} de ${nameOf(dog())}, sem falar.` : 'Marque Alguém chegou, Ficou só ou Brincando para eu guardar cada latido já com o significado.'; }
+function teachUI() { const ok = LABEL[context]; $('teachText').textContent = ok ? `Guardar cada latido como ${OUT[ok].toLowerCase()} de ${nameOf(dog())}, sem falar.` : `Guardar a voz de ${nameOf(dog())}, sem falar e sem significado. Para ensinar também o significado, marque Alguém chegou, Ficou só ou Brincando.`; }
 $('teach').onchange = e => { teach = e.target.checked; };
 $('rate').value = S.rate; $('rate').onchange = e => { S.rate = +e.target.value; save(); };
 $('voice').onchange = e => { S.voice = e.target.value; save(); say(HELLO); };
