@@ -156,15 +156,19 @@ function fixes() {
   chips('who', [...S.dogs.map(d => [d.id, nameOf(d)]), ['outro', 'Outro cachorro']], o.who, k => learn(() => { o.who = k; if (o.r.sure) $('sub').textContent = `${k === 'outro' ? 'Outro cachorro' : nameOf(dog(k))}, em ${o.a.n > 1 ? o.a.n + ' latidos' : 'um latido'}.`; k === 'outro' ? face(null, 'Outro cachorro', 'Você confirmou', 'no') : face(k, undefined, 'Você confirmou', 'yes'); }));
   chips('fix', Object.entries(SHORT).map(([k, t]) => [k, k === o.best && o.kind === 'latido' && o.r.sure ? `Sim, ${t[0].toLowerCase() + t.slice(1)}` : t]), o.y, k => learn(() => o.y = k));
 }
-// Apaga um registro só. O aprendizado fica: ele vem dos latidos confirmados, não do diário.
-function unlog(l) {
-  const i = S.log.indexOf(l); if (i < 0) return; S.log.splice(i, 1); save(); log();
-  $('logNote').hidden = false; $('logUndo').onclick = () => { S.log.push(l); S.log.sort((a, b) => b.t - a.t); $('logNote').hidden = true; save(); log(); }; $('logUndo').focus();
-}
+// Exclui os registros marcados. O aprendizado fica: ele vem dos latidos confirmados, não do diário.
+const marked = new Set();
+function marks() { const n = marked.size, all = n > 0 && n === S.log.length; $('logBar').hidden = !S.log.length; $('logAll').checked = all; $('logAll').indeterminate = n > 0 && !all; $('logDel').disabled = !n; $('logDel').textContent = n ? `Excluir ${n} ${n > 1 ? 'selecionados' : 'selecionado'}` : 'Excluir selecionados'; }
+$('logAll').onchange = e => { marked.clear(); if (e.target.checked) S.log.forEach(l => marked.add(l)); document.querySelectorAll('#log input').forEach(c => c.checked = e.target.checked); marks(); };
+$('logDel').onclick = () => {
+  const gone = S.log.filter(l => marked.has(l)); if (!gone.length) return; S.log = S.log.filter(l => !marked.has(l)); marked.clear(); save(); log();
+  $('logNote').hidden = false; $('logMsg').textContent = `${gone.length > 1 ? gone.length + ' registros excluídos' : 'Registro excluído'}. O aprendizado continua. `;
+  $('logUndo').onclick = () => { S.log = [...S.log, ...gone].sort((a, b) => b.t - a.t); $('logNote').hidden = true; save(); log(); }; $('logUndo').focus();
+};
 function log() {
   $('empty').hidden = S.log.length > 0; $('clear').hidden = !S.log.length && !S.clips?.length && !S.dogs.some(d => d.ex.length || d.old?.length);
   $('log').replaceChildren(...S.log.map(l => { const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), d = new Date(l.t);
-    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; if (typeof l.scene === 'string' && l.scene) { const c = document.createElement('small'); c.textContent = `Cena: ${l.scene}`; s.append(document.createElement('br'), c); } const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Apagar'; b.setAttribute('aria-label', `Apagar o registro de ${t.textContent}`); b.onclick = () => unlog(l); li.append(t, s, b); return li; }));
+    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; if (typeof l.scene === 'string' && l.scene) { const c = document.createElement('small'); c.textContent = `Cena: ${l.scene}`; s.append(document.createElement('br'), c); } const w = document.createElement('label'), b = document.createElement('input'); w.className = 'check'; b.type = 'checkbox'; b.checked = marked.has(l); b.onchange = () => { b.checked ? marked.add(l) : marked.delete(l); marks(); }; w.append(b, t, s); li.append(w); return li; })); for (const l of marked) if (!S.log.includes(l)) marked.delete(l); marks();
 }
 
 /* Escuta */
