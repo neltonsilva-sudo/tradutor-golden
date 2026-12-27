@@ -9,7 +9,7 @@ const db = f => new Promise((ok, no) => { const r = indexedDB.open('tradutor-gol
 const put = (id, b) => db(s => s.put(b, id)).then(() => true, () => false), take = id => db(s => s.get(id)).catch(() => null), drop = id => db(s => s.delete(id)).catch(() => {});
 export const cleanClips = (l, dogs) => (Array.isArray(l) ? l : []).filter(c => c && typeof c === 'object' && typeof c.id === 'string' && dogs.some(d => d.id === c.dog)).map(c => ({ id: c.id, dog: c.dog, t: +c.t || 0, name: String(c.name ?? ''), text: String(c.text ?? '').slice(0, 240), y: KEYS.includes(c.y) ? c.y : null, dur: +c.dur || 0, n: +c.n || 0, guess: KEYS.includes(c.guess) ? c.guess : null, saved: !!c.saved }));
 
-export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpret, stop, hush, isFull }) {
+export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpret, stop, hush, isFull, newDog, picture }) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const say = t => { $('clipNote').textContent = t; }, mine = c => (dog(c.dog)?.ex || []).filter(e => e.c === c.id), heard = c => (dog(c.dog)?.hist || []).filter(h => h.c === c.id), player = new Audio(); let playing = '', url = '', busy = false;
   const silence = () => { player.pause(); if (url) URL.revokeObjectURL(url); url = playing = ''; };
@@ -44,15 +44,27 @@ export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpr
     $('clips').replaceChildren(...S.clips.map(card)); const ok = S.clips.filter(c => c.y && c.guess), hit = ok.filter(c => c.y === c.guess).length;
     $('clipScore').hidden = !ok.length; $('clipScore').textContent = ok.length ? `Nos seus áudios confirmados, acertei ${hit} de ${ok.length} antes de aprender com cada um.` : '';
   }
+  // Pergunta de quem é o áudio antes de analisar. Devolve o id do cachorro, ou null se a pessoa desistir.
+  function ask(files) {
+    return new Promise(ok => {
+      const box = $('whose'); let pick = null;
+      $('whoseFile').textContent = files.length > 1 ? `${files.length} áudios. Todos entram no cadastro do mesmo cachorro; se forem de cachorros diferentes, adicione separado.` : `“${files[0].name}” entra no cadastro dele.`;
+      const add = (t, act, d) => { const b = el('button'); b.type = 'button'; if (d?.photo) { const i = new Image(); i.alt = ''; picture(i, d); b.append(i); } b.append(t); b.onclick = () => { pick = act; box.close(); }; return b; };
+      $('whoseDogs').replaceChildren(...S.dogs.map(d => add(nameOf(d), () => d.id, d)), ...(S.dogs.length < 6 ? [add('Novo cachorro', newDog)] : []));
+      box.onclose = async () => ok(pick ? await pick() : null); box.showModal();
+    });
+  }
+  $('whoseCancel').onclick = () => $('whose').close();
   $('clipFile').onchange = async e => {
     const files = [...e.target.files]; e.target.value = ''; if (!files.length) return; if (busy) return say('Ainda estou analisando os áudios anteriores. Espere terminar.');
+    const owner = await ask(files); if (!owner) return say('Nenhum áudio adicionado.'); if (busy) return;
     busy = true; silence(); let done = 0, bad = []; 
     try {
       for (const [i, f] of files.entries()) {
         if (S.clips.length >= MAX) { bad.push(`o limite é de ${MAX} áudios; apague algum para adicionar outros`); break; }
         const tag = files.length > 1 ? `${i + 1} de ${files.length}: ` : ''; let r;
         try { r = await analyseFile(f, p => say(`${tag}analisando “${f.name}”… ${p}`)); } catch (err) { bad.push(`“${f.name}”: ${err.friendly || 'não consegui analisar'}`); if (err.cancel) break; continue; }
-        const d = dog(), c = { id: 'c' + Date.now().toString(36) + i, dog: d.id, t: Date.now(), name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Áudio', text: '', y: null, dur: r.dur, n: 0, guess: null, saved: false };
+        const d = dog(owner); if (!d) break; const c = { id: 'c' + Date.now().toString(36) + i, dog: d.id, t: Date.now(), name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Áudio', text: '', y: null, dur: r.dur, n: 0, guess: null, saved: false };
         const o = r.ev.map(interpret).filter(q => q && q.kind === 'latido'); c.n = o.length;
         if (o.length) {
           const P = pool(o.slice(-3).map(q => q.m.p)); c.guess = KEYS[P.indexOf(Math.max(...P))];
@@ -63,7 +75,7 @@ export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpr
         if (f.size <= KEEP) c.saved = await put(c.id, f); S.clips.unshift(c); done++; save(); draw(); if (o.length) retrain();
       }
     } finally { busy = false; }
-    say([done ? `${done} ${done > 1 ? 'áudios adicionados' : 'áudio adicionado'}. Descreva o que aconteceu ${done > 1 ? 'em cada um' : 'nele'}.` : '', bad.length ? `Não entrou: ${bad.join('; ')}.` : '', isFull() ? 'Não há espaço neste navegador para guardar.' : ''].filter(Boolean).join(' '));
+    say([done ? `${done} ${done > 1 ? 'áudios adicionados' : 'áudio adicionado'} ao cadastro de ${nameOf(dog(owner) || dog())}. Descreva o que aconteceu ${done > 1 ? 'em cada um' : 'nele'}.` : '', bad.length ? `Não entrou: ${bad.join('; ')}.` : '', isFull() ? 'Não há espaço neste navegador para guardar.' : ''].filter(Boolean).join(' '));
     if (done) document.querySelector('#clips textarea')?.focus({ preventScroll: false });
   };
   return { draw, clear(id) { silence(); for (const c of S.clips) if (!id || c.dog === id) drop(c.id); S.clips = id ? S.clips.filter(c => c.dog !== id) : []; draw(); } };

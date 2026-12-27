@@ -276,7 +276,7 @@ $('file').onchange = async e => {
   } catch (err) { if (err.cancel) { if (mine === blanks && !last) blank('Pode deixar latir.', 'Eu escuto, interpreto e respondo em voz alta.'); return; } if (!err.friendly) console.error(err); blank('Não consegui analisar essa gravação.', 'Veja o motivo no aviso e tente de novo.'); status(err.friendly || 'Não consegui analisar essa gravação. Recarregue a página e tente de novo.'); }
 };
 S.clips = cleanClips(S.clips, S.dogs);
-const clips = clipsUI({ $, S, save, retrain: () => retrain(), nameOf, dog, analyseFile, stop, hush, isFull: () => full, interpret: v => { const c = context, k = chain; context = 'nenhum'; chain = []; try { return interpret(v); } finally { context = c; chain = k; } } });
+const clips = clipsUI({ $, S, save, retrain: () => retrain(), nameOf, dog, analyseFile, stop, hush, isFull: () => full, picture: (...a) => picture(...a), newDog: () => new Promise(ok => { const had = new Set(S.dogs.map(d => d.id)); openCard(); $('card').addEventListener('close', () => ok(S.dogs.find(d => !had.has(d.id))?.id || null), { once: true }); }), interpret: v => { const c = context, k = chain; context = 'nenhum'; chain = []; try { return interpret(v); } finally { context = c; chain = k; } } });
 
 /* Controles */
 $('contexts').replaceChildren(...CONTEXTS.map(c => { const b = document.createElement('button'); b.textContent = c.label; b.setAttribute('role', 'radio'); b.dataset.id = c.id; b.setAttribute('aria-checked', c.id === context); b.onclick = () => { if (matched || c.id === 'nenhum') tell(''); setContext(c.id); if (scene) note(`Certo: ${c.label.toLowerCase()}. A descrição vai junto para o diário.`); }; return b; }));
