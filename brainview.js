@@ -36,5 +36,6 @@ export function brainView(cv) {
     g.globalAlpha = 1; raf = k < 1 ? requestAnimationFrame(draw) : 0;
   }
   const ro = new ResizeObserver(() => draw(performance.now() + 5000)); ro.observe(cv);
-  return function fire(x, parts) { now = signals(x, parts); t0 = performance.now(); if (!raf) raf = requestAnimationFrame(draw); };
+  const fire = (x, parts) => { now = signals(x, parts); t0 = performance.now(); if (!raf) raf = requestAnimationFrame(draw); };
+  fire.clear = () => { now = null; if (!raf) raf = requestAnimationFrame(draw); }; return fire;
 }

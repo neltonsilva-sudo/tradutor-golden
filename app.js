@@ -156,10 +156,15 @@ function fixes() {
   chips('who', [...S.dogs.map(d => [d.id, nameOf(d)]), ['outro', 'Outro cachorro']], o.who, k => learn(() => { o.who = k; if (o.r.sure) $('sub').textContent = `${k === 'outro' ? 'Outro cachorro' : nameOf(dog(k))}, em ${o.a.n > 1 ? o.a.n + ' latidos' : 'um latido'}.`; k === 'outro' ? face(null, 'Outro cachorro', 'Você confirmou', 'no') : face(k, undefined, 'Você confirmou', 'yes'); }));
   chips('fix', Object.entries(SHORT).map(([k, t]) => [k, k === o.best && o.kind === 'latido' && o.r.sure ? `Sim, ${t[0].toLowerCase() + t.slice(1)}` : t]), o.y, k => learn(() => o.y = k));
 }
+// Apaga um registro só. O aprendizado fica: ele vem dos latidos confirmados, não do diário.
+function unlog(l) {
+  const i = S.log.indexOf(l); if (i < 0) return; S.log.splice(i, 1); save(); log();
+  $('logNote').hidden = false; $('logUndo').onclick = () => { S.log.push(l); S.log.sort((a, b) => b.t - a.t); $('logNote').hidden = true; save(); log(); }; $('logUndo').focus();
+}
 function log() {
   $('empty').hidden = S.log.length > 0; $('clear').hidden = !S.log.length && !S.clips?.length && !S.dogs.some(d => d.ex.length || d.old?.length);
   $('log').replaceChildren(...S.log.map(l => { const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), d = new Date(l.t);
-    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; if (typeof l.scene === 'string' && l.scene) { const c = document.createElement('small'); c.textContent = `Cena: ${l.scene}`; s.append(document.createElement('br'), c); } li.append(t, s); return li; }));
+    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; if (typeof l.scene === 'string' && l.scene) { const c = document.createElement('small'); c.textContent = `Cena: ${l.scene}`; s.append(document.createElement('br'), c); } const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Apagar'; b.setAttribute('aria-label', `Apagar o registro de ${t.textContent}`); b.onclick = () => unlog(l); li.append(t, s, b); return li; }));
 }
 
 /* Escuta */
@@ -219,14 +224,17 @@ async function analyseFile(f, step) {
   for (let i = 0; i < 30; i++) s.push(new Float32Array(1600));
   return { ev, cut, dur: b.duration, old: () => me !== job };
 }
+// Tira da tela a tradução anterior, para ela nunca parecer resposta do áudio novo. O diário e o aprendizado ficam.
+let blanks = 0;
+function blank(phrase, sub = '') { last = null; chain = []; $('result').hidden = $('more').hidden = true; $('again').disabled = true; $('learned').textContent = ''; $('phrase').textContent = phrase; $('sub').textContent = sub; face(S.dog); agents(); fire.clear(); return ++blanks; }
 $('file').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; hush(); const mine = blank('Analisando a sua gravação…');
   try {
     const r = await analyseFile(f, p => status(`Analisando a gravação… ${p}`)), note = r.cut ? ' Analisei só os 2 primeiros minutos.' : '';
     chain = []; const o = r.ev.map(interpret).filter(Boolean); chain = [];
-    if (!o.length) return status('Não encontrei latido nessa gravação.' + note);
+    if (!o.length) { blank('Não encontrei latido nessa gravação.', 'Tente um trecho em que o latido esteja mais alto e com menos barulho em volta.'); return status('Não encontrei latido nessa gravação.' + note); }
     status(`Encontrei ${o.length} ${o.length > 1 ? 'momentos' : 'momento'} na gravação.${note}`); for (const q of o) { if (r.old()) return; await show(q); }
-  } catch (err) { if (err.cancel) return; if (!err.friendly) console.error(err); status(err.friendly || 'Não consegui analisar essa gravação. Recarregue a página e tente de novo.'); }
+  } catch (err) { if (err.cancel) { if (mine === blanks && !last) blank('Pode deixar latir.', 'Eu escuto, interpreto e respondo em voz alta.'); return; } if (!err.friendly) console.error(err); blank('Não consegui analisar essa gravação.', 'Veja o motivo no aviso e tente de novo.'); status(err.friendly || 'Não consegui analisar essa gravação. Recarregue a página e tente de novo.'); }
 };
 S.clips = cleanClips(S.clips, S.dogs);
 const clips = clipsUI({ $, S, save, retrain: () => retrain(), nameOf, dog, analyseFile, stop, hush, isFull: () => full, interpret: v => { const c = context, k = chain; context = 'nenhum'; chain = []; try { return interpret(v); } finally { context = c; chain = k; } } });
@@ -307,7 +315,7 @@ function sureDel(v) { const b = $('cardDel'); b.dataset.ok = v ? 1 : ''; b.textC
 $('cardDel').onclick = () => {
   if (!$('cardDel').dataset.ok) { sureDel(true); return cardUI('Apaga a foto e tudo o que aprendi com este cachorro.'); }
   job += on ? 0 : 1; hush(); clips.clear(draft.id); S.dogs = S.dogs.filter(d => d.id !== draft.id); if (!dog()) S.dog = S.dogs[0].id;
-  if (last) { last = null; $('result').hidden = true; $('again').disabled = true; $('phrase').textContent = 'Cadastro excluído. Pode deixar latir.'; $('sub').textContent = 'Eu escuto, interpreto e respondo em voz alta.'; $('more').hidden = true; agents(); }
+  if (last) blank('Cadastro excluído. Pode deixar latir.', 'Eu escuto, interpreto e respondo em voz alta.');
   nets = null; save(); $('card').close(); dogsUI(); retrain(); log();
 };
 function teachUI() { const ok = LABEL[context]; $('teach').disabled = !ok; if (!ok) teach = $('teach').checked = false; $('teachText').textContent = ok ? `Guardar cada latido como ${OUT[ok].toLowerCase()} de ${nameOf(dog())}, sem falar.` : 'Marque Alguém chegou, Ficou só ou Brincando para eu guardar cada latido já com o significado.'; }
@@ -316,7 +324,7 @@ $('rate').value = S.rate; $('rate').onchange = e => { S.rate = +e.target.value; 
 $('voice').onchange = e => { S.voice = e.target.value; save(); say(HELLO); };
 dogsUI(); agents(); retrain();
 $('mute').checked = S.mute; $('mute').onchange = e => { S.mute = e.target.checked; save(); if (S.mute) hush(); };
-$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; }); clips.clear(); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
+$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } $('logNote').hidden = true; S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; }); clips.clear(); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
 new MutationObserver(() => $('again').disabled = !last).observe($('phrase'), { childList: true });
 log();
 

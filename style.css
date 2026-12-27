@@ -85,3 +85,4 @@ textarea{display:block;width:100%;font:inherit;color:inherit;resize:vertical;min
 .netLabel.under{transform:translate(-50%,0)}
 section.brain{background:linear-gradient(180deg,#ffffff1f,#ffffff08 38%,#ffffff0d),#082344b3}
 #more{display:block;margin-top:8px;font-weight:700}
+#log li{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}#log .ghost{font-size:15px;padding-inline:14px}

@@ -140,13 +140,13 @@ function build(T, box, cv, info) {
   new IntersectionObserver(q => { seen = q.at(-1).isIntersecting; last = 0; kick(); }, { rootMargin: '80px' }).observe(box); new ResizeObserver(() => { size(); kick(); }).observe(box);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 1; }); cv.addEventListener('webglcontextrestored', () => { raf = 0; kick(); });
   layout(); say(); document.fonts?.ready.then(() => { size(); kick(); }); box.dataset.ready = '3d';
-  return { fire(s) { now = s; t0 = performance.now(); picked = -1; layout(); say(); kick(); }, level(v) { level = calm ? 0 : clamp(v); } };
+  return { fire(s) { now = s; t0 = performance.now(); picked = -1; layout(); say(); kick(); }, clear() { now = null; picked = -1; layout(); say(); kick(); }, level(v) { level = calm ? 0 : clamp(v); } };
 }
 
 // O 3D só é baixado quando a seção chega perto da tela. Sem WebGL, fica a versão plana.
 export function brain3d(box, info) {
   let view = null, wait = null, cv = box.querySelector('canvas');
-  const flat = err => { console.warn('cérebro 3D indisponível', err); const c = cv.cloneNode(); cv.replaceWith(c); box.querySelectorAll('.netLabel').forEach(e => e.remove()); info.textContent = ''; const f = brainView(c); box.dataset.ready = '2d'; view = { fire: (_, a) => f(...a), level() {} }; };
+  const flat = err => { console.warn('cérebro 3D indisponível', err); const c = cv.cloneNode(); cv.replaceWith(c); box.querySelectorAll('.netLabel').forEach(e => e.remove()); info.textContent = ''; const f = brainView(c); box.dataset.ready = '2d'; view = { fire: (_, a) => f(...a), clear: f.clear, level() {} }; };
   const io = new IntersectionObserver(async q => { if (!q.some(e => e.isIntersecting)) return; io.disconnect(); try { view = build(await import('./vendor/three.min.js'), box, cv, info); } catch (err) { flat(err); } if (wait) view.fire(signals(...wait), wait); }, { rootMargin: '500px' }); io.observe(box);
-  const fire = (...a) => { wait = a; view?.fire(signals(...a), a); }; fire.level = v => view?.level(v); return fire;
+  const fire = (...a) => { wait = a; view?.fire(signals(...a), a); }; fire.clear = () => { wait = null; view?.clear(); }; fire.level = v => view?.level(v); return fire;
 }
