@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Tradutor Golden</title>
+<meta name="claude:search" content="App que ouve um cachorro pelo microfone, estima o que o latido quer dizer e fala a interpretação em português. Mostra um golden retriever ilustrado, a chance de cada significado, uma rede neural que aprende cada cachorro, agentes que opinam, cadastro com nome e foto e um diário. Também conhecido como tradutor de latidos.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:">
+<meta name="theme-color" content="#04152c">
+<link rel="icon" href="img/golden.jpg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main>
+<section class="stage">
+  <div class="top"><h1>Tradutor Golden</h1><div class="name"><div id="dogs" class="chips" role="radiogroup" aria-label="Cachorro"></div><button id="editDog" class="ghost">Nome e foto</button><button id="addDog" class="ghost">Novo cachorro</button></div></div>
+  <div class="scene">
+    <div class="bubble" id="bubble" aria-live="polite"><p id="phrase">Toque em Ouvir e deixe o seu golden latir perto do aparelho.</p><small id="sub">Eu escuto, interpreto e respondo em voz alta.</small></div>
+    <figure id="portrait"><div id="photo"><img id="photoImg" src="img/golden.jpg" alt="Golden retriever"></div>
+    <figcaption id="badge" aria-live="polite"><strong id="badgeName"></strong><span id="badgeNote"></span></figcaption></figure>
+  </div>
+  <div class="controls">
+    <button id="listen" aria-pressed="false"><span id="listenText">Ouvir</span></button>
+    <div class="side"><canvas id="wave" height="56" aria-hidden="true"></canvas><p id="status">Microfone desligado</p>
+    <div class="row"><button id="again" class="ghost" disabled>Falar de novo</button><label class="ghost file">Usar gravação<input id="file" type="file" accept="audio/*,video/*"></label></div></div>
+  </div>
+</section>
+
+<section class="now"><h2>O que está acontecendo agora?</h2><p>Quem conhece a cena acerta mais. Escolha uma e o app leva isso em conta.</p><div id="contexts" class="chips" role="radiogroup" aria-label="Situação atual"></div>
+<label class="check teach"><input id="teach" type="checkbox"> <span><strong>Modo treino.</strong> <span id="teachText"></span></span></label></section>
+
+<section class="brain"><div class="cols"><div><h2 id="brainTitle">Cérebro</h2><p>Uma rede neural treinada neste aparelho. Cada ponto é um neurônio e o brilho é a ativação real do último latido.</p><canvas id="net" role="img" aria-label="Rede neural com as medidas do som à esquerda, 24 neurônios no meio e as respostas à direita"></canvas></div>
+<div><h2>Agentes</h2><dl id="agents" aria-live="polite"></dl><div id="progress"></div></div></div></section>
+
+<section class="result" id="result" hidden><div class="cols"><div><h2>O que o som indica</h2><div id="bars"></div><p id="why"></p></div>
+<div><h2>Acertei?</h2><div id="whoBox" hidden><p><strong>Quem latiu?</strong></p><div id="who" class="chips"></div></div><p>Marque o que era de verdade, <strong>também quando eu acertar</strong>. É assim que eu aprendo o jeito do seu cachorro. Fica tudo neste aparelho.</p><div id="fix" class="chips"></div><p id="learned" role="status"></p></div></div></section>
+
+<section class="diary"><div class="cols"><div><h2>Diário de latidos</h2><ol id="log"></ol><p id="empty">Os latidos interpretados aparecem aqui, com a hora.</p><button id="clear" class="ghost" hidden>Apagar diário e aprendizado</button></div>
+<div><h2>Voz</h2><label>Voz do app<select id="voice"></select></label><label>Velocidade<input id="rate" type="range" min="0.7" max="1.3" step="0.05" value="1"></label><label class="check"><input id="mute" type="checkbox"> Só texto, sem falar</label></div></div></section>
+
+<section class="science"><h2>Quanto dá para confiar</h2><p>O app não lê pensamentos. Ele compara o som com latidos reais de contexto conhecido e escolhe o significado mais provável.</p>
+<div class="figs"><div><strong>60%</strong>de acerto do significado em som de casa simulado (eco, ruído e microfone de celular), com cães que o modelo não conhecia. Chutar daria 33%.</div><div><strong>70%</strong>quando o app diz ter certeza, o que acontece em 35% dos latidos. Nos outros ele avisa que está em dúvida.</div><div><strong>89%</strong>das gravações com latido foram percebidas nessas mesmas condições.</div><div><strong>85%</strong>em gravações limpas, depois de 24 latidos confirmados do mesmo cachorro. Sem eles, 77%.</div><div><strong>1%</strong>de nome errado com dois cachorros e 10 exemplos de cada. Acertou o nome em 63% e ficou em dúvida em 36%.</div><div><strong>0</strong>golden retrievers na base de treino. Não achamos base pública da raça.</div></div>
+<div class="cols"><div><h2>Limites</h2><ul><li>Os testes usam gravações de dez cães, sempre com o cão testado fora do treino. A versão instalada aprendeu com os dez.</li><li>Com gente falando por cima, o acerto cai quase ao acaso. O app deve responder que ficou em dúvida.</li><li>Brincadeira é o significado mais difícil: em som de casa, só 38% foram reconhecidas.</li><li>Cachorro desconhecido: com dois cadastrados, cerca de 8 em cada 100 latidos de estranhos ainda recebem o nome de um dos seus.</li><li>Choro, rosnado, uivo e ganido não foram testados com sons reais.</li><li>Comida e passeio vêm da situação que você escolhe, não do som.</li><li>Barulho alto atrapalha. Deixe o aparelho perto do cachorro.</li><li>Mudança repentina no latido, choro insistente ou sinal de dor pede veterinário.</li><li>O áudio é analisado aqui e não é enviado a lugar nenhum.</li></ul></div><div><h2>Estudos usados</h2><ul><li><a href="https://consensus.app/papers/details/w:73813693-a58d-4683-84d0-89f3ec521cc7/?utm_source=claude_desktop">Yin e McCowan, 2004</a>: latidos para estranhos são mais graves, roucos e rápidos; sozinho ou brincando, mais agudos e melodiosos. É a base de gravações usada no treino.</li><li><a href="https://consensus.app/papers/details/w:ac2874e3-6774-43ce-9ef5-da384e8f157f/?utm_source=claude_desktop">Pongrácz e colegas, 2006</a>: pausas curtas entre latidos soam agressivas; tom alto soa como medo ou desespero.</li><li><a href="https://consensus.app/papers/details/w:55fc06f8-5ef0-4435-a8a2-067889a80807/?utm_source=claude_desktop">Molnár e colegas, 2008</a>: um programa acertou 43% entre seis situações, bem acima do acaso.</li><li><a href="https://consensus.app/papers/details/w:f767e94c-9789-4498-a2c6-d94dc266f388/?utm_source=claude_desktop">Pongrácz e colegas, 2017</a>: choro logo que o dono sai é bom sinal de estresse por separação.</li><li><a href="https://consensus.app/papers/details/w:4dfe7609-7922-4201-a146-7ec69eebf3d7/?utm_source=claude_desktop">Faragó e colegas, 2017</a>: rosnado de brincadeira tende a ser mais curto que o de ameaça.</li></ul></div></div></section>
+</main>
+<dialog id="card" aria-labelledby="cardTitle"><form id="cardForm" method="dialog">
+<h2 id="cardTitle">Cadastro do cachorro</h2>
+<div class="pic"><button type="button" id="cardPic" aria-label="Escolher foto"><img id="cardImg" alt="" hidden><span id="cardNone">Sem foto</span></button>
+<div><label class="ghost file"><span id="cardPick">Adicionar foto</span><input id="cardFile" type="file" accept="image/*"></label><button type="button" id="cardDrop" class="ghost" hidden>Remover foto</button><p id="cardTip">Da galeria ou da câmera: HEIC, JPG, PNG, TIFF e outros. A foto fica só neste aparelho.</p></div></div>
+<label class="field">Nome<input id="dogName" maxlength="24" autocomplete="off" placeholder="Seu golden"></label>
+<p id="cardMsg" role="alert"></p>
+<div class="row"><button class="ghost go" value="ok">Salvar</button><button type="button" id="cardCancel" class="ghost">Cancelar</button><button type="button" id="cardDel" class="ghost" hidden>Excluir cachorro</button></div>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</body></html>
