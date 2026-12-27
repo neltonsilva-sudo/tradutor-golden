@@ -1,4 +1,5 @@
 import { analyse, vec, resample, SR } from './acoustics.js';
+import { research, measured, draw as drawTraits, cleanBio, cleanHist, entry, add, age } from './perfil.js';
 import { setup as installUI, awake } from './instalar.js';
 import { predict, quality } from './model.js';
 import { combine, CONTEXTS } from './personal.js';
@@ -19,7 +20,7 @@ try { const q = JSON.parse(localStorage.getItem(KEY) || '{}'); if (q && typeof q
 if (!Array.isArray(S.dogs) || !S.dogs.length) S.dogs = [{ id: 'd1', name: S.name, ex: [], old: S.examples }];
 // Dados estragados não podem impedir o app de abrir: aproveita o que estiver inteiro.
 const str = v => typeof v === 'string' ? v : '', list = v => Array.isArray(v) ? v.filter(e => e && typeof e === 'object') : [];
-S.dogs = list(S.dogs).map((d, i) => ({ ...d, id: str(d.id) || 'd' + (i + 1), name: str(d.name), photo: /^data:image\//.test(str(d.photo)) ? d.photo : '', focus: Array.isArray(d.focus) && d.focus.length === 2 && d.focus.every(Number.isFinite) ? d.focus : [50, 35], ex: list(d.ex), old: list(d.old) }));
+S.dogs = list(S.dogs).map((d, i) => ({ ...d, id: str(d.id) || 'd' + (i + 1), name: str(d.name), photo: /^data:image\//.test(str(d.photo)) ? d.photo : '', focus: Array.isArray(d.focus) && d.focus.length === 2 && d.focus.every(Number.isFinite) ? d.focus : [50, 35], ex: list(d.ex), old: list(d.old), hist: cleanHist(d.hist), bio: cleanBio(d.bio || { breed: 'Golden retriever' }) }));   // cadastros antigos: o app nasceu para goldens
 if (!S.dogs.length) S.dogs = [{ id: 'd1', name: '', ex: [], old: [] }];
 S.log = list(S.log).filter(l => Number.isFinite(l.t) && typeof l.text === 'string' && MEANING[l.label]); S.rate = Math.max(.7, Math.min(1.3, +S.rate || 1)); S.voice = str(S.voice); if (S.v !== 2) { S.v = 2; S.voice = 'francisca'; } S.mute = S.mute === true;
 delete S.name; delete S.examples; if (!S.dogs.some(d => d.id === S.dog)) S.dog = S.dogs[0].id;
@@ -128,6 +129,7 @@ function progress(msg) {
 }
 function show(o) {
   last = o; const guess = o.kind === 'latido' && !o.r.sure, d = dog(o.dogId), many = S.dogs.length > 1; o.who = o.sureWho && !(o.id?.stranger && o.kind === 'latido') ? o.dogId : null;
+  o.h = entry(o, o.live); if (o.who) add(dog(o.who), o.h); if ($('card').open) traits();
   const T = [{ net: o.m.net, h: o.m.h, outs: ['A', 'C', 'P'].map((k, i) => ({ t: OUT[k], v: o.m.p[i] })) }]; if (o.id) T.push({ net: o.id.net, h: o.id.h, outs: [...o.id.ids.map((i, j) => ({ t: nameOf(dog(i) || d), v: o.id.p[j] })), { t: 'Outro cachorro', v: o.id.other }] });
   const W = whois(o); face(...W); fire(o.x, T.sort((p, q) => !!q.net - !!p.net)); agents(o);
   $('phrase').textContent = o.phrase;
@@ -147,6 +149,7 @@ function show(o) {
 function keep() {
   const o = last; if (o.ex) { const f = dog(o.exDog); if (f) f.ex = f.ex.filter(e => e !== o.ex); o.ex = null; }
   if (o.who && dog(o.who)) { const d = dog(o.who); o.ex = makeMemory(o.v, o.g, o.y || null); o.exDog = d.id; d.ex.push(o.ex); if (d.ex.length > 300) d.ex.shift(); }
+  if (o.h) { for (const d of S.dogs) d.hist = d.hist?.filter(h => h !== o.h); o.h.y = o.y || null; if (dog(o.who)) add(dog(o.who), o.h); }   // o histórico acompanha a correção
   save(); retrain(); log();
   $('learned').textContent = o.who === 'outro' ? 'Certo, não vou guardar latido de outro cachorro.' : !o.who ? 'Diga também quem latiu para eu guardar.' : `Guardei na memória de ${nameOf(dog(o.who))}${o.y ? '' : '. Se souber, diga também o que era'}.`;
 }
@@ -175,6 +178,37 @@ function log() {
 /* Escuta */
 async function ready() { if (!detector) { status('Preparando o ouvido do app (só na primeira vez)…'); detector = await createDetector('./vendor/'); } return detector; }
 let job = 0;   // cada ligar, desligar ou gravação nova cancela o que estava em andamento
+const RAW = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+// Liga o microfone ao áudio da página. Tem de ser logo após a permissão: no iPhone, ligar depois de uma espera entrega só silêncio.
+// A saída vai para um ganho zero, porque alguns navegadores só processam o que chega ao alto-falante.
+function plug(mic) {
+  ac.resume(); const src = ac.createMediaStreamSource(mic), out = ac.createGain(); out.gain.value = 0; src.connect(out); out.connect(ac.destination);
+  start.nodes = [src, out]; return { src, out };
+}
+function hear(line, s) {
+  const tap = new AudioWorkletNode(ac, 'tap'); line.src.connect(tap); tap.connect(line.out); start.nodes?.push(tap); const rate = ac.sampleRate;
+  tap.port.onmessage = e => { if (stream !== s) return; let m = 0; for (const v of e.data) { const a = Math.abs(v); if (a > m) m = a; } if (m > 1e-7) flow.t = performance.now(); flow.peak = Math.max(m, flow.peak * .8); s.push(resample(e.data, rate)); };
+}
+const flow = { t: 0, peak: 0 }, micInfo = t => { if ($('micInfo').textContent !== t) $('micInfo').textContent = t; };
+// Confere se chega som de verdade. Se não chegar, religa sozinho duas vezes antes de avisar.
+async function watch(s, me) {
+  let tries = 0; flow.t = performance.now(); flow.peak = 0;
+  while (me === job && stream === s) {
+    await new Promise(r => setTimeout(r, 500)); if (me !== job || stream !== s) return;
+    if (ac.state !== 'running') ac.resume().catch(() => {});   // o iPhone interrompe o áudio ao abrir o microfone
+    if (document.hidden || speaking) { flow.t = Math.max(flow.t, performance.now() - 1000); continue; }
+    if (performance.now() - flow.t < 2500) { micInfo(flow.peak > .02 ? 'Som chegando bem.' : flow.peak > 1e-7 ? 'Som chegando, mas fraco. Aproxime o aparelho.' : 'Conferindo o microfone…'); continue; }
+    if (tries++ >= 2) { micInfo('O microfone está ligado, mas não chega som. Feche outros apps que usam o microfone, toque em Parar e depois em Ouvir.'); if (ac.state !== 'running') ac.resume(); await new Promise(r => setTimeout(r, 1500)); continue; }
+    micInfo('Não chegou som. Religando o microfone…');
+    try {
+      const was = ac, mic = tries === 1 ? media : await navigator.mediaDevices.getUserMedia({ audio: true }); if (me !== job) { if (mic !== media) mic.getTracks().forEach(t => t.stop()); return; }
+      start.nodes?.forEach(n => n.disconnect()); if (mic !== media) { media.getTracks().forEach(t => { t.onended = null; t.stop(); }); guard(mic, me); }
+      ac = new AudioContext(); was.close().catch(() => {}); const line = plug(mic); await ac.audioWorklet.addModule('./tap.js'); if (me !== job) return; hear(line, s);
+    } catch (e) { console.warn('religar microfone', e); }
+    flow.t = performance.now();
+  }
+}
+function guard(mic, me) { media = mic; mic.getTracks().forEach(t => t.onended = () => { if (me === job) { stop(); status('O microfone parou ou foi desconectado. Toque em Ouvir para tentar de novo.'); } }); }
 async function start() {
   if (!navigator.mediaDevices?.getUserMedia) return status('Este navegador não libera o microfone aqui. Use uma gravação.');
   const me = ++job, old = () => me !== job; let mic = null;
@@ -183,24 +217,24 @@ async function start() {
     ac = ac || new AudioContext(); ac.resume();
     if (!speaking) { player.muted = true; player.src = HUSH; player.play().catch(() => {}); }
     if (synth && !speaking) synth.speak(Object.assign(new SpeechSynthesisUtterance(' '), { volume: 0 }));   // libera a voz no iPhone
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    mic = await navigator.mediaDevices.getUserMedia(RAW);
   } catch (e) {
     if (old()) return; stop();
     return status({ NotFoundError: 'Nenhum microfone encontrado. Use uma gravação.', NotReadableError: 'O microfone está ocupado por outro programa. Feche-o e tente de novo.' }[e.name] || 'O microfone não foi liberado. Autorize no navegador ou use uma gravação.');
   }
   if (old()) return mic.getTracks().forEach(t => t.stop());
-  media = mic; mic.getTracks().forEach(t => t.onended = () => { if (!old()) { stop(); status('O microfone parou ou foi desconectado. Toque em Ouvir para tentar de novo.'); } });
+  guard(mic, me); let line;
   try {
+    line = plug(mic);
     await ready(); if (old()) return;
     await ac.audioWorklet.addModule('./tap.js'); if (old()) return;
   } catch (e) { console.error(e); if (old()) return; stop(); return status('Não consegui carregar o reconhecimento de som. Recarregue a página.'); }
   chain = []; const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; s.onreject = ({ nome }) => { if (stream === s && !speaking) status({ voz: 'Ouvi uma voz e ignorei.', canto: 'Ouvi música ou canto e ignorei.', animal: 'Ouvi outro animal e ignorei.', ruido: 'Ouvi um barulho e ignorei.' }[nome] || 'Ouvi um som que não é latido.'); setTimeout(() => { if (stream === s && !speaking && /ignorei|não é latido/.test($('status').textContent)) status('Ouvindo…'); }, 4000); }; if (speaking) s.mute(true);
-  s.onevent = ev => { const o = interpret(ev); if (o) show(o); }; awake(true);
-  const src = ac.createMediaStreamSource(mic), tap = new AudioWorkletNode(ac, 'tap'); src.connect(tap); start.nodes = [src, tap];
-  tap.port.onmessage = e => { if (stream === s) s.push(resample(e.data, ac.sampleRate)); };
+  s.onevent = ev => { const o = interpret(ev); if (o) { o.live = true; show(o); } }; awake(true);
+  ac.resume(); hear(line, s); watch(s, me);
   status(speaking ? 'Falando… já volto a ouvir.' : 'Ouvindo…');
 }
-function stop() { job++; on = false; awake(false); hush(); media?.getTracks().forEach(t => t.stop()); start.nodes?.forEach(n => n.disconnect()); media = stream = start.nodes = null; level = 0; $('listen').setAttribute('aria-pressed', false); $('listenText').textContent = 'Ouvir'; status('Microfone desligado'); }
+function stop() { job++; on = false; awake(false); hush(); media?.getTracks().forEach(t => t.stop()); start.nodes?.forEach(n => n.disconnect()); media = stream = start.nodes = null; level = 0; micInfo(''); $('listen').setAttribute('aria-pressed', false); $('listenText').textContent = 'Ouvir'; status('Microfone desligado'); }
 document.addEventListener('visibilitychange', () => { if (on && !document.hidden) ac?.resume(); });   // o celular suspende o som em segundo plano
 $('listen').onclick = () => on ? stop() : start();
 $('again').onclick = () => { if (!last) return; if (S.mute) return status('O modo só texto está ligado. Desmarque em Voz para eu falar.'); say(last.phrase); };
@@ -288,7 +322,17 @@ function cardUI(msg = '') {
   $('cardPick').textContent = has ? 'Trocar foto' : 'Adicionar foto'; $('cardPic').setAttribute('aria-label', has ? 'Tocar no rosto para centralizar a foto' : 'Escolher foto');
   $('cardTip').textContent = has ? 'Toque no rosto do cachorro para centralizar. A foto fica só neste aparelho.' : 'Da galeria ou da câmera: HEIC, JPG, PNG, TIFF e outros. A foto fica só neste aparelho.'; $('cardMsg').textContent = msg;
 }
-function openCard(d) { draft = { id: d?.id || null, photo: d?.photo || '', focus: d?.focus || [50, 35] }; $('cardTitle').textContent = d ? 'Cadastro do cachorro' : 'Novo cachorro'; $('dogName').value = d?.name || ''; loading = null; $('cardDel').hidden = !d || S.dogs.length < 2; sureDel(false); cardUI(); $('card').showModal(); }
+function openCard(d) { draft = { id: d?.id || null, photo: d?.photo || '', focus: d?.focus || [50, 35] }; $('cardTitle').textContent = d ? `Editar cadastro${d.name ? ' de ' + d.name : ''}` : 'Novo cachorro'; $('dogName').value = d?.name || ''; loading = null; $('cardDel').hidden = !d || S.dogs.length < 2; sureDel(false); cardUI(); const b = cleanBio(d?.bio); pickBreed(d && !d.bio ? 'Golden retriever' : b.breed); $('dogSex').value = b.sex; $('dogBorn').value = b.born; $('dogBorn').max = new Date().toLocaleDateString('sv'); $('dogNotes').value = b.notes; traits(); $('card').showModal(); $('card').scrollTop = 0; }
+// Raça: lista com as principais; "Outra" abre o campo para escrever. O valor que vale é sempre o de dogBreed.
+function pickBreed(v) { const o = [...$('dogBreedPick').options].find(o => o.value && o.value !== '+' && o.value.toLowerCase() === v.toLowerCase()); $('dogBreedPick').value = o ? o.value : v ? '+' : ''; $('dogBreed').value = o ? o.value : v; $('breedOther').hidden = $('dogBreedPick').value !== '+'; }
+$('dogBreedPick').onchange = e => { const other = e.target.value === '+'; $('breedOther').hidden = !other; $('dogBreed').value = other ? '' : e.target.value; if (other) $('dogBreed').focus(); traits(); };
+const bioForm = () => cleanBio({ breed: $('dogBreed').value, sex: $('dogSex').value, born: $('dogBorn').value, notes: $('dogNotes').value.trim() });
+// Características: medidas do cachorro aberto e pesquisa da raça, em listas separadas.
+function traits() {
+  const d = draft.id && dog(draft.id), m = measured(d?.hist), b = bioForm(), old = b.born && age(b.born), n = d ? nameOf(d) : '';
+  $('traitsMine').textContent = d?.name ? `Medido nos latidos de ${n}` : 'Medido nos latidos'; $('traitsNone').hidden = m.length > 0; drawTraits($('traitsHeard'), m); $('traitsAge').textContent = old ? `Idade: ${old}.` : ''; $('traitsAge').hidden = !old; drawTraits($('traitsBreed'), research(b));
+}
+for (const k of ['dogBreed', 'dogSex', 'dogBorn']) $(k).addEventListener('input', traits);
 $('editDog').onclick = () => openCard(dog());
 $('addDog').onclick = () => S.dogs.length >= 6 ? status('Por enquanto cabem até 6 cachorros.') : openCard(null);
 $('cardCancel').onclick = () => $('card').close();
@@ -311,7 +355,7 @@ async function addPhoto(f, mine, now) {
 $('cardForm').onsubmit = async e => {
   e.preventDefault(); const mine = draft; if (loading) { const ok = await loading; loading = null; if (!ok || draft !== mine || !$('card').open) return; }   // foto ainda abrindo: espera por ela
   const isNew = !draft.id, d = isNew ? { id: 'd' + Date.now(), ex: [] } : dog(draft.id), old = { ...d }, was = S.dog;
-  Object.assign(d, { name: $('dogName').value.trim(), photo: draft.photo, focus: draft.focus }); if (isNew) { S.dogs.push(d); S.dog = d.id; }
+  Object.assign(d, { name: $('dogName').value.trim(), photo: draft.photo, focus: draft.focus, bio: bioForm() }); if (isNew) { S.dogs.push(d); S.dog = d.id; }
   save(); if (full) { if (isNew) { S.dogs.pop(); S.dog = was; } else { Object.assign(d, { photo: '', focus: [50, 35] }, old); } save(); return cardUI(draft.photo ? 'Não há espaço neste navegador para guardar a foto. Tente sem ela.' : 'Não há espaço neste navegador para guardar o cadastro.'); }
   $('card').close(); dogsUI(); fixes(); log();
 };
@@ -329,7 +373,7 @@ $('rate').value = S.rate; $('rate').onchange = e => { S.rate = +e.target.value; 
 $('voice').onchange = e => { S.voice = e.target.value; save(); say(HELLO); };
 dogsUI(); agents(); retrain();
 $('mute').checked = S.mute; $('mute').onchange = e => { S.mute = e.target.checked; save(); if (S.mute) hush(); };
-$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } $('logNote').hidden = true; S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; }); clips.clear(); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
+$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } $('logNote').hidden = true; S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; d.hist = []; }); if (last) last.h = null; clips.clear(); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
 new MutationObserver(() => $('again').disabled = !last).observe($('phrase'), { childList: true });
 log();
 

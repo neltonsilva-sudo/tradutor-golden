@@ -1,6 +1,7 @@
 // Áudios de latidos enviados pelo dono: cada um tem uma descrição e, se confirmado, um significado. Áudio e textos ficam só neste aparelho.
 import { understand } from './cena.js';
 import { makeMemory, pool, valid } from './brain.js';
+import { add, entry } from './perfil.js';
 const MAX = 40, PER = 6, KEEP = 25 * 2 ** 20;   // PER: um áudio longo não pode dominar o aprendizado
 const LABEL = { campainha: 'A', sozinho: 'C', brincadeira: 'P' }, NAME = { A: 'alerta ou estranho', C: 'queria companhia', P: 'queria brincar' }, KEYS = ['A', 'C', 'P'];
 // O áudio original vai para o IndexedDB, porque não cabe no localStorage. Sem ele, só não dá para ouvir de novo.
@@ -10,7 +11,7 @@ export const cleanClips = (l, dogs) => (Array.isArray(l) ? l : []).filter(c => c
 
 export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpret, stop, hush, isFull }) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const say = t => { $('clipNote').textContent = t; }, mine = c => (dog(c.dog)?.ex || []).filter(e => e.c === c.id), player = new Audio(); let playing = '', url = '', busy = false;
+  const say = t => { $('clipNote').textContent = t; }, mine = c => (dog(c.dog)?.ex || []).filter(e => e.c === c.id), heard = c => (dog(c.dog)?.hist || []).filter(h => h.c === c.id), player = new Audio(); let playing = '', url = '', busy = false;
   const silence = () => { player.pause(); if (url) URL.revokeObjectURL(url); url = playing = ''; };
   player.onended = () => { silence(); draw(); };
   async function play(c) {
@@ -18,9 +19,9 @@ export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpr
     silence(); stop(); hush(); const b = await take(c.id); if (!b) return say('Não encontrei o áudio guardado. O que aprendi com ele continua valendo.');
     playing = c.id; url = URL.createObjectURL(b); player.src = url; player.play().catch(() => { silence(); draw(); say('Não consegui tocar esse áudio.'); }); draw();
   }
-  function learn(c, y) { c.y = y; for (const e of mine(c)) e.y = y; save(); retrain(); draw(); say(y ? `Aprendi com “${c.name}”: ${nameOf(dog(c.dog))} ${y === 'A' ? 'estava em alerta' : NAME[y]}.` : 'Sem significado confirmado, uso esse áudio só para reconhecer a voz do cachorro.'); }
-  function move(c, id) { const ex = mine(c), f = dog(c.dog); f.ex = f.ex.filter(e => e.c !== c.id); c.dog = id; dog(id).ex.push(...ex); save(); retrain(); draw(); }
-  function remove(c) { if (playing === c.id) silence(); const d = dog(c.dog); if (d) d.ex = d.ex.filter(e => e.c !== c.id); S.clips = S.clips.filter(q => q !== c); drop(c.id); save(); retrain(); draw(); say(`Apaguei “${c.name}” e o que aprendi com ele.`); }
+  function learn(c, y) { c.y = y; for (const e of mine(c)) e.y = y; for (const h of heard(c)) h.y = y; save(); retrain(); draw(); say(y ? `Aprendi com “${c.name}”: ${nameOf(dog(c.dog))} ${y === 'A' ? 'estava em alerta' : NAME[y]}.` : 'Sem significado confirmado, uso esse áudio só para reconhecer a voz do cachorro.'); }
+  function move(c, id) { const ex = mine(c), f = dog(c.dog); f.ex = f.ex.filter(e => e.c !== c.id); const h = heard(c); f.hist = (f.hist || []).filter(q => q.c !== c.id); c.dog = id; dog(id).ex.push(...ex); (dog(id).hist ||= []).push(...h); save(); retrain(); draw(); }
+  function remove(c) { if (playing === c.id) silence(); const d = dog(c.dog); if (d) { d.ex = d.ex.filter(e => e.c !== c.id); d.hist = (d.hist || []).filter(h => h.c !== c.id); } S.clips = S.clips.filter(q => q !== c); drop(c.id); save(); retrain(); draw(); say(`Apaguei “${c.name}” e o que aprendi com ele.`); }
   function hint(c) {
     if (!c.n) return 'Não encontrei latido neste áudio. A descrição fica guardada, mas não aprendo com ele.';
     const u = understand(c.text), k = u.ids.length === 1 && LABEL[u.ids[0]];
@@ -57,6 +58,7 @@ export function clipsUI({ $, S, save, retrain, nameOf, dog, analyseFile, interpr
           const P = pool(o.slice(-3).map(q => q.m.p)); c.guess = KEYS[P.indexOf(Math.max(...P))];
           const pick = o.length <= PER ? o : Array.from({ length: PER }, (_, j) => o[Math.floor(j * o.length / PER)]);
           for (const q of pick) { const m = makeMemory(q.v, q.g, null); m.c = c.id; if (valid(m)) d.ex.push(m); } while (d.ex.length > 300) d.ex.shift();
+          for (const q of o) add(d, entry(q, false, { c: c.id }));
         }
         if (f.size <= KEEP) c.saved = await put(c.id, f); S.clips.unshift(c); done++; save(); draw(); if (o.length) retrain();
       }

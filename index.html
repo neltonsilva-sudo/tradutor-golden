@@ -13,7 +13,7 @@
 <main>
 <p id="appNote" role="status" hidden><span id="appMsg"></span> <button type="button" id="appGo" class="ghost" hidden>Atualizar</button></p>
 <section class="stage">
-  <div class="top"><h1>Tradutor Golden</h1><div class="name"><div id="dogs" class="chips" role="radiogroup" aria-label="Cachorro"></div><button id="editDog" class="ghost">Nome e foto</button><button id="addDog" class="ghost">Novo cachorro</button></div></div>
+  <div class="top"><h1>Tradutor Golden</h1><div class="name"><div id="dogs" class="chips" role="radiogroup" aria-label="Cachorro"></div><button id="editDog" class="ghost">Editar cadastro</button><button id="addDog" class="ghost">Novo cachorro</button></div></div>
   <div class="scene">
     <div class="bubble" id="bubble" aria-live="polite"><p id="phrase">Toque em Ouvir e deixe o seu golden latir perto do aparelho.</p><small id="sub">Eu escuto, interpreto e respondo em voz alta.</small><small id="more" hidden></small></div>
     <figure id="portrait"><div id="photo"><img id="photoImg" src="img/golden.jpg" alt="Golden retriever"></div>
@@ -21,7 +21,7 @@
   </div>
   <div class="controls">
     <button id="listen" aria-pressed="false"><span id="listenText">Ouvir</span></button>
-    <div class="side"><canvas id="wave" height="56" aria-hidden="true"></canvas><p id="status">Microfone desligado</p>
+    <div class="side"><canvas id="wave" height="56" aria-hidden="true"></canvas><p id="status">Microfone desligado</p><p id="micInfo" role="status"></p>
     <div class="row"><button id="again" class="ghost" disabled>Falar de novo</button><label class="ghost file">Usar gravação<input id="file" type="file" accept="audio/*,video/*"></label></div></div>
   </div>
 </section>
@@ -54,8 +54,13 @@
 <div class="pic"><button type="button" id="cardPic" aria-label="Escolher foto"><img id="cardImg" alt="" hidden><span id="cardNone">Sem foto</span></button>
 <div><label class="ghost file"><span id="cardPick">Adicionar foto</span><input id="cardFile" type="file" accept="image/*"></label><button type="button" id="cardDrop" class="ghost" hidden>Remover foto</button><p id="cardTip">Da galeria ou da câmera: HEIC, JPG, PNG, TIFF e outros. A foto fica só neste aparelho.</p></div></div>
 <label class="field">Nome<input id="dogName" maxlength="24" autocomplete="off" placeholder="Seu golden"></label>
+<div class="fields"><div><label class="field">Raça<select id="dogBreedPick"><option value="">Escolha a raça</option><option>Golden retriever</option><option>Sem raça definida (vira-lata)</option><option>Akita</option><option>Australian cattle dog</option><option>Beagle</option><option>Bernese</option><option>Bichon frisé</option><option>Border collie</option><option>Boxer</option><option>Buldogue francês</option><option>Buldogue inglês</option><option>Chihuahua</option><option>Chow chow</option><option>Cocker spaniel</option><option>Dachshund</option><option>Dálmata</option><option>Doberman</option><option>Fila brasileiro</option><option>Husky siberiano</option><option>Jack russell terrier</option><option>Labrador retriever</option><option>Lhasa apso</option><option>Lulu da pomerânia</option><option>Maltês</option><option>Pastor alemão</option><option>Pinscher</option><option>Pit bull</option><option>Poodle</option><option>Pug</option><option>Rottweiler</option><option>Samoieda</option><option>Schnauzer</option><option>Shiba inu</option><option>Shih tzu</option><option>Yorkshire terrier</option><option value="+">Outra (escrever)</option></select></label><label class="field" id="breedOther" hidden>Escreva a raça<input id="dogBreed" maxlength="40" autocomplete="off" placeholder="Ex.: galgo"></label></div><label class="field">Sexo<select id="dogSex"><option value="">Não informado</option><option value="m">Macho</option><option value="f">Fêmea</option></select></label><label class="field">Nascimento<input id="dogBorn" type="date"></label></div>
+<label class="field">Observações<textarea id="dogNotes" rows="2" maxlength="300" placeholder="Ex.: tem medo de trovão e adora bola"></textarea></label>
 <p id="cardMsg" role="alert"></p>
 <div class="row"><button class="ghost go" value="ok">Salvar</button><button type="button" id="cardCancel" class="ghost">Cancelar</button><button type="button" id="cardDel" class="ghost" hidden>Excluir cachorro</button></div>
-</form></dialog>
+</form>
+<section id="traits" aria-labelledby="traitsTitle"><h2 id="traitsTitle">Características</h2><p id="traitsAge" hidden></p>
+<h3 id="traitsMine">Medido nos latidos</h3><p id="traitsNone">Ainda não ouvi latidos deste cachorro. As medidas aparecem aqui conforme ele late perto do app ou você adiciona áudios.</p><dl id="traitsHeard" class="traits"></dl>
+<h3>O que diz a pesquisa</h3><dl id="traitsBreed" class="traits"></dl></section></dialog>
 <script type="module" src="app.js"></script>
 </body></html>
