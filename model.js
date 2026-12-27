@@ -53,11 +53,12 @@ export function predict(analise) {
 }
 
 // Qualidade do som, 0..1. Abaixo de 0,5 o app deve dizer que não tem certeza, qualquer que seja predict().
-// `ev` é o evento da Stream: voz humana por cima do latido (ev.human) e latido pouco acima do ruído (ev.snr, em dB).
-// Medido com cão fora do treino (tests/listen/robustez): com fala por cima, predict() acerta só metade dos casos em que tem certeza.
-// Sem `ev` não há como saber do ruído: só verifica se há latido medido.
+// `ev` é o evento da Stream depois de clean(): ev.keep = parte do som forte que era latido (0..1) e ev.snr = latido acima do ruído, em dB.
+// Sem clean() vale a regra antiga: voz humana por cima (ev.human). Medido com cão fora do treino: com keep < 0,3 o acerto "com certeza"
+// cai para perto de 57%; acima disso fica perto de 69%.
 const ramp = (v, zero, um) => Math.max(0, Math.min(1, (v - zero) / (um - zero)));
 export function quality(analise, ev) {
   if (!analise?.n) return 0;
-  return Math.min(ramp(ev?.human ?? 0, .35, .05), ramp(ev?.snr ?? 60, 2, 10));
+  const puro = Number.isFinite(ev?.keep) ? ramp(ev.keep, 0, .6) : ramp(ev?.human ?? 0, .35, .05);
+  return Math.min(puro, ramp(ev?.snr ?? 60, 2, 10));
 }

@@ -5,6 +5,7 @@ import { unpack, project, identify, interpret as think, judge, makeMemory, pool,
 import { brain3d } from './brain3d.js';
 import DATA from './brain-data.js';
 import { createDetector, Stream } from './listen.js';
+import { clean } from './clean.js';
 import { clipsUI, cleanClips } from './clips.js';
 import { understand } from './cena.js';
 import { openPhoto, ACCEPT } from './photo.js';
@@ -79,7 +80,7 @@ let wait = 0, busy = false; function retrain() { seq++; training = true; progres
 function teachNets() { if (busy) return; busy = true; coach.postMessage({ seq, dogs: S.dogs.map(d => ({ id: d.id, ex: d.ex })) }); }
 
 export function interpret(ev) {
-  const a = analyse(ev.audio); if (!a) return null;
+  const a = analyse(clean(ev.audio, ev)); if (!a || ev.keep < .05) return null;   // limpa o som em volta; quase nada de latido no trecho: ignora
   const v = vec(a), x = project(D, v), g = predict(a), id = identify(nets, x), many = S.dogs.length > 1, knows = id && S.dogs.every(d => id.ids.includes(d.id));
   const sureWho = !many || (ev.kind === 'latido' && knows && id.sure), who = many && sureWho ? id.best : S.dog, d = dog(who) || dog();
   const base = d.old?.length ? combine(g, a, { context: 'nenhum', examples: d.old }).p : g, m = think(nets, d.id, x, base);
@@ -99,7 +100,7 @@ export function interpret(ev) {
   if (ev.kind !== 'latido') { label = ev.kind; key = ev.kind === 'rosnado' && context === 'brincadeira' ? 'rosnadoP' : ev.kind; }
   else if (!r.sure) key = 'unsure';
   else if ((context === 'comida' || context === 'passeio') && best !== 'A') key = context;
-  return { joined, a, v, x, g, base, id, knows, m, r, best, label, key, kind: ev.kind, dogId: d.id, sureWho, context, scene, phrase: pick(key), t: Date.now() };
+  return { joined, good, a, v, x, g, base, id, knows, m, r, best, label, key, kind: ev.kind, dogId: d.id, sureWho, context, scene, phrase: pick(key), t: Date.now() };
 }
 const pc = v => Math.round(v * 100) + '%', top3 = p => { const e = Object.entries(p).sort((a, b) => b[1] - a[1])[0]; return `${OUT[e[0]].toLowerCase()} (${pc(e[1])})`; };
 function agents(o) {
@@ -129,6 +130,7 @@ function show(o) {
   const T = [{ net: o.m.net, h: o.m.h, outs: ['A', 'C', 'P'].map((k, i) => ({ t: OUT[k], v: o.m.p[i] })) }]; if (o.id) T.push({ net: o.id.net, h: o.id.h, outs: [...o.id.ids.map((i, j) => ({ t: nameOf(dog(i) || d), v: o.id.p[j] })), { t: 'Outro cachorro', v: o.id.other }] });
   const W = whois(o); face(...W); fire(o.x, T.sort((p, q) => !!q.net - !!p.net)); agents(o);
   $('phrase').textContent = o.phrase;
+  $('more').textContent = !on || teach || o.kind !== 'latido' ? '' : !o.good ? 'O som veio misturado. Se ele latir de novo, mais perto, ajuda.' : o.joined < POOL.n ? `Somei ${o.joined} de ${POOL.n} trechos. Se ele latir de novo em até 1 minuto, a resposta fica mais confiável.` : `Resposta baseada em ${POOL.n} trechos seguidos.`; $('more').hidden = !$('more').textContent;
   $('sub').textContent = guess ? `Palpite mais próximo: ${MEANING[o.best].toLowerCase()}. Diga a situação para eu acertar mais.` : `${W[0] ? nameOf(d) : W[1] === 'Outro cachorro?' ? 'Parece outro cachorro' : 'Não sei qual cachorro'}, em ${o.kind === 'latido' ? (o.a.n > 1 ? o.a.n + ' latidos' : 'um latido') : 'um ' + o.kind}.`;
   $('result').hidden = false;
   $('bars').innerHTML = Object.entries(o.r.p).sort((x, y) => y[1] - x[1]).map(([k, v]) => `<div class="bar"><span>${MEANING[k]}</span><span>${pc(v)}</span><i><b style="width:${pc(v)}"></b></i></div>`).join('');
@@ -305,7 +307,7 @@ function sureDel(v) { const b = $('cardDel'); b.dataset.ok = v ? 1 : ''; b.textC
 $('cardDel').onclick = () => {
   if (!$('cardDel').dataset.ok) { sureDel(true); return cardUI('Apaga a foto e tudo o que aprendi com este cachorro.'); }
   job += on ? 0 : 1; hush(); clips.clear(draft.id); S.dogs = S.dogs.filter(d => d.id !== draft.id); if (!dog()) S.dog = S.dogs[0].id;
-  if (last) { last = null; $('result').hidden = true; $('again').disabled = true; $('phrase').textContent = 'Cadastro excluído. Pode deixar latir.'; $('sub').textContent = 'Eu escuto, interpreto e respondo em voz alta.'; agents(); }
+  if (last) { last = null; $('result').hidden = true; $('again').disabled = true; $('phrase').textContent = 'Cadastro excluído. Pode deixar latir.'; $('sub').textContent = 'Eu escuto, interpreto e respondo em voz alta.'; $('more').hidden = true; agents(); }
   nets = null; save(); $('card').close(); dogsUI(); retrain(); log();
 };
 function teachUI() { const ok = LABEL[context]; $('teach').disabled = !ok; if (!ok) teach = $('teach').checked = false; $('teachText').textContent = ok ? `Guardar cada latido como ${OUT[ok].toLowerCase()} de ${nameOf(dog())}, sem falar.` : 'Marque Alguém chegou, Ficou só ou Brincando para eu guardar cada latido já com o significado.'; }
