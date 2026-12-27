@@ -2,7 +2,7 @@ import { analyse, vec, resample, SR } from './acoustics.js';
 import { predict, quality } from './model.js';
 import { combine, CONTEXTS } from './personal.js';
 import { unpack, project, identify, interpret as think, judge, makeMemory, pool, POOL, valid, MIN_ID, RAMP } from './brain.js';
-import { brainView } from './brainview.js';
+import { brain3d } from './brain3d.js';
 import DATA from './brain-data.js';
 import { createDetector, Stream } from './listen.js';
 import { clipsUI, cleanClips } from './clips.js';
@@ -69,7 +69,7 @@ function hush() { if (!speaking) return; turn++; stopClip?.(); synth?.cancel(); 
 
 /* Interpretação */
 const pick = k => { const a = PHRASES[k]; let i; do i = Math.floor(Math.random() * a.length); while (a.length > 1 && a[i] === last?.phrase); return a[i]; };
-const D = unpack(DATA), fire = brainView($('net')); let nets = null, seq = 0, training = false, teach = false;
+const D = unpack(DATA), fire = brain3d($('net3d'), $('netInfo')); let nets = null, seq = 0, training = false, teach = false;
 const LABEL = { campainha: 'A', sozinho: 'C', brincadeira: 'P' }, OUT = { A: 'Alerta', C: 'Companhia', P: 'Brincadeira' };
 const coach = new Worker('./trainer.js', { type: 'module' });
 coach.onmessage = e => { busy = false; if (e.data.seq !== seq) return teachNets(); nets = e.data.nets; training = false; document.body.dataset.trained = seq; progress(); };
@@ -182,7 +182,7 @@ async function start() {
     await ready(); if (old()) return;
     await ac.audioWorklet.addModule('./tap.js'); if (old()) return;
   } catch (e) { console.error(e); if (old()) return; stop(); return status('Não consegui carregar o reconhecimento de som. Recarregue a página.'); }
-  chain = []; const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; if (speaking) s.mute(true);
+  chain = []; const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; s.onreject = ({ nome }) => { if (stream === s && !speaking) status({ voz: 'Ouvi uma voz e ignorei.', canto: 'Ouvi música ou canto e ignorei.', animal: 'Ouvi outro animal e ignorei.', ruido: 'Ouvi um barulho e ignorei.' }[nome] || 'Ouvi um som que não é latido.'); }; if (speaking) s.mute(true);
   s.onevent = ev => { const o = interpret(ev); if (o) show(o); };
   const src = ac.createMediaStreamSource(mic), tap = new AudioWorkletNode(ac, 'tap'); src.connect(tap); start.nodes = [src, tap];
   tap.port.onmessage = e => { if (stream === s) s.push(resample(e.data, ac.sampleRate)); };
@@ -321,7 +321,7 @@ log();
 /* Cachorro e onda */
 const cv = $('wave'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let mouth = 0;
 (function draw() {
-  hist.push(level); hist.shift();
+  hist.push(level); hist.shift(); fire.level(on && !speaking ? level : 0);
   const d = devicePixelRatio || 1, w = cv.clientWidth, h = 56; if (cv.width !== w * d) { cv.width = w * d; cv.height = h * d; }
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.fillStyle = getComputedStyle(cv).color;
   const s = w / hist.length; hist.forEach((v, i) => { const q = Math.max(3, Math.min(1, v) * h); g.beginPath(); g.roundRect(i * s, (h - q) / 2, Math.max(2, s - 2), q, 2); g.fill(); });

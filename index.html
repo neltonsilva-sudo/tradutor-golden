@@ -28,7 +28,7 @@
 <form id="sceneBox" hidden><label for="scene">O que está acontecendo?</label><textarea id="scene" rows="2" maxlength="160" placeholder="Ex.: o carteiro tocou a campainha"></textarea><div class="row"><button class="ghost go">Usar</button><button type="button" id="sceneClear" class="ghost">Limpar</button></div></form><p id="sceneNote" role="status" hidden></p>
 <label class="check teach"><input id="teach" type="checkbox"> <span><strong>Modo treino.</strong> <span id="teachText"></span></span></label></section>
 
-<section class="brain"><div class="cols"><div><h2 id="brainTitle">Cérebro</h2><p>Uma rede neural treinada neste aparelho. Cada ponto é um neurônio e o brilho é a ativação real do último latido.</p><canvas id="net" role="img" aria-label="Rede neural com as medidas do som à esquerda, 24 neurônios no meio e as respostas à direita"></canvas></div>
+<section class="brain"><div class="cols"><div><h2 id="brainTitle">Cérebro</h2><p>Uma rede neural treinada neste aparelho. Em volta estão as 80 medidas do som, em caracteres de 0 a F. Dentro, os 24 neurônios. Em cima, o significado; embaixo, quem latiu. O que acende é a ativação real do último latido.</p><div id="net3d"><canvas id="net" tabindex="0" role="application" aria-label="Cérebro em 3D com 24 neurônios. Setas giram, Enter passa de um neurônio para outro." aria-describedby="netInfo"></canvas></div><p id="netInfo" role="status"></p></div>
 <div><h2>Agentes</h2><dl id="agents" aria-live="polite"></dl><div id="progress"></div></div></div></section>
 
 <section class="result" id="result" hidden><div class="cols"><div><h2>O que o som indica</h2><div id="bars"></div><p id="why"></p></div>
