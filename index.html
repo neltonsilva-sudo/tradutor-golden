@@ -2,14 +2,16 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Tradutor Golden</title>
 <meta name="claude:search" content="App que ouve um cachorro pelo microfone, estima o que o latido quer dizer e fala a interpretação em português. Mostra um golden retriever ilustrado, a chance de cada significado, uma rede neural que aprende cada cachorro, agentes que opinam, cadastro com nome e foto e um diário. Também conhecido como tradutor de latidos.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:">
 <meta name="theme-color" content="#04152c">
-<link rel="icon" href="img/golden.jpg">
+<link rel="icon" href="img/icone-192.png"><link rel="apple-touch-icon" href="img/icone-180.png"><link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Golden"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body>
 <main>
+<p id="appNote" role="status" hidden><span id="appMsg"></span> <button type="button" id="appGo" class="ghost" hidden>Atualizar</button></p>
 <section class="stage">
   <div class="top"><h1>Tradutor Golden</h1><div class="name"><div id="dogs" class="chips" role="radiogroup" aria-label="Cachorro"></div><button id="editDog" class="ghost">Nome e foto</button><button id="addDog" class="ghost">Novo cachorro</button></div></div>
   <div class="scene">
@@ -24,6 +26,9 @@
   </div>
 </section>
 
+<section id="install" hidden><h2>Instalar no iPhone</h2><p>Fica com ícone na Tela de Início, abre em tela cheia e funciona sem internet.</p>
+<ol><li>Abra esta página no <strong>Safari</strong> e toque em <strong>Compartilhar</strong>, o quadrado com a seta para cima. Se não aparecer, toque antes nos três pontos.</li><li>Escolha <strong>Adicionar à Tela de Início</strong>. Se não aparecer, role a lista ou toque em <strong>Ver mais</strong>.</li><li>Se houver a opção <strong>Abrir como App da Web</strong>, deixe ligada. Toque em <strong>Adicionar</strong>.</li><li>Abra pelo ícone, no Wi-Fi, e espere o aviso de que já funciona sem internet.</li></ol>
+<p><strong>Cadastre e ensine no app instalado.</strong> Ele começa vazio: o que você fez no Safari não passa para ele.</p></section>
 <section class="now"><h2>O que está acontecendo agora?</h2><p>Quem conhece a cena acerta mais. Escolha uma ou descreva com suas palavras.</p><div class="chips"><div id="contexts" role="radiogroup" aria-label="Situação atual"></div><button type="button" id="describe" aria-expanded="false" aria-controls="sceneBox">Descrever</button></div>
 <form id="sceneBox" hidden><label for="scene">O que está acontecendo?</label><textarea id="scene" rows="2" maxlength="160" placeholder="Ex.: o carteiro tocou a campainha"></textarea><div class="row"><button class="ghost go">Usar</button><button type="button" id="sceneClear" class="ghost">Limpar</button></div></form><p id="sceneNote" role="status" hidden></p>
 <label class="check teach"><input id="teach" type="checkbox"> <span><strong>Modo treino.</strong> <span id="teachText"></span></span></label></section>

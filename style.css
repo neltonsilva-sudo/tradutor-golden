@@ -87,3 +87,5 @@ section.brain{background:linear-gradient(180deg,#ffffff1f,#ffffff08 38%,#ffffff0
 #more{display:block;margin-top:8px;font-weight:700}
 #log li{display:block;padding:0}#log label{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:12px;padding:12px 0;align-items:start;cursor:pointer}#log label:has(:checked){background:linear-gradient(90deg,#ffc24d2e,transparent)}#logBar{align-items:center;justify-content:space-between;margin:6px 0}#logBar .check{margin:0}#logDel:disabled{opacity:.6;cursor:default}@media(max-width:480px){#log label{grid-template-columns:auto minmax(0,1fr)}#log label span{grid-column:2}}
 #log label{margin:0;padding-inline:8px;gap:4px 12px;font-weight:400;border-radius:12px}
+main{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#install ol{padding-left:1.3em;margin:0 0 14px;max-width:66ch}#install li{margin-bottom:8px}#appNote{margin:12px 12px 4px;padding:12px 18px;border-radius:18px;background:#0b2a4ee6;border:1px solid var(--rim)}#appNote .ghost{margin-left:8px}

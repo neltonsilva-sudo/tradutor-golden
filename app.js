@@ -1,4 +1,5 @@
 import { analyse, vec, resample, SR } from './acoustics.js';
+import { setup as installUI, awake } from './instalar.js';
 import { predict, quality } from './model.js';
 import { combine, CONTEXTS } from './personal.js';
 import { unpack, project, identify, interpret as think, judge, makeMemory, pool, POOL, valid, MIN_ID, RAMP } from './brain.js';
@@ -194,12 +195,12 @@ async function start() {
     await ac.audioWorklet.addModule('./tap.js'); if (old()) return;
   } catch (e) { console.error(e); if (old()) return; stop(); return status('Não consegui carregar o reconhecimento de som. Recarregue a página.'); }
   chain = []; const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; s.onreject = ({ nome }) => { if (stream === s && !speaking) status({ voz: 'Ouvi uma voz e ignorei.', canto: 'Ouvi música ou canto e ignorei.', animal: 'Ouvi outro animal e ignorei.', ruido: 'Ouvi um barulho e ignorei.' }[nome] || 'Ouvi um som que não é latido.'); setTimeout(() => { if (stream === s && !speaking && /ignorei|não é latido/.test($('status').textContent)) status('Ouvindo…'); }, 4000); }; if (speaking) s.mute(true);
-  s.onevent = ev => { const o = interpret(ev); if (o) show(o); };
+  s.onevent = ev => { const o = interpret(ev); if (o) show(o); }; awake(true);
   const src = ac.createMediaStreamSource(mic), tap = new AudioWorkletNode(ac, 'tap'); src.connect(tap); start.nodes = [src, tap];
   tap.port.onmessage = e => { if (stream === s) s.push(resample(e.data, ac.sampleRate)); };
   status(speaking ? 'Falando… já volto a ouvir.' : 'Ouvindo…');
 }
-function stop() { job++; on = false; hush(); media?.getTracks().forEach(t => t.stop()); start.nodes?.forEach(n => n.disconnect()); media = stream = start.nodes = null; level = 0; $('listen').setAttribute('aria-pressed', false); $('listenText').textContent = 'Ouvir'; status('Microfone desligado'); }
+function stop() { job++; on = false; awake(false); hush(); media?.getTracks().forEach(t => t.stop()); start.nodes?.forEach(n => n.disconnect()); media = stream = start.nodes = null; level = 0; $('listen').setAttribute('aria-pressed', false); $('listenText').textContent = 'Ouvir'; status('Microfone desligado'); }
 document.addEventListener('visibilitychange', () => { if (on && !document.hidden) ac?.resume(); });   // o celular suspende o som em segundo plano
 $('listen').onclick = () => on ? stop() : start();
 $('again').onclick = () => { if (!last) return; if (S.mute) return status('O modo só texto está ligado. Desmarque em Voz para eu falar.'); say(last.phrase); };
@@ -343,3 +344,4 @@ const cv = $('wave'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduc
   $('photo').style.setProperty('--m', mouth); $('listen').style.setProperty('--m', mouth); $('photo').classList.toggle('live', on);
   requestAnimationFrame(draw);
 })();
+installUI();
