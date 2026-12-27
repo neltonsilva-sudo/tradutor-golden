@@ -83,3 +83,4 @@ textarea{display:block;width:100%;font:inherit;color:inherit;resize:vertical;min
 #net3d{position:relative;border-radius:22px;background:radial-gradient(75% 70% at 50% 58%,#0a2f9c,#051a63 48%,#020a2c);box-shadow:inset 0 0 0 1px #ffffff26;overflow:hidden;height:clamp(380px,46vw,500px)}#net3d #net{height:100%;touch-action:pan-y;cursor:grab;border-radius:22px}#net3d #net:active{cursor:grabbing}#net:focus-visible{outline:4px solid var(--blue);outline-offset:2px}
 .netLabel{position:absolute;transform:translate(-50%,-100%);pointer-events:none;text-align:center;font-weight:700;font-size:15px;line-height:1.15;text-shadow:0 1px 4px #00102b}.netLabel b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#netInfo{margin:10px 0 0;font-weight:700;min-height:3em}@media(max-width:480px){.netLabel{font-size:13px}}
 .netLabel.under{transform:translate(-50%,0)}
+section.brain{background:linear-gradient(180deg,#ffffff1f,#ffffff08 38%,#ffffff0d),#082344b3}
