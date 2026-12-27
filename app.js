@@ -1,10 +1,12 @@
 import { analyse, vec, resample, SR } from './acoustics.js';
 import { predict, quality } from './model.js';
 import { combine, CONTEXTS } from './personal.js';
-import { unpack, project, identify, interpret as think, judge, makeMemory, valid, MIN_ID, RAMP } from './brain.js';
+import { unpack, project, identify, interpret as think, judge, makeMemory, pool, POOL, valid, MIN_ID, RAMP } from './brain.js';
 import { brainView } from './brainview.js';
 import DATA from './brain-data.js';
 import { createDetector, Stream } from './listen.js';
+import { clipsUI, cleanClips } from './clips.js';
+import { understand } from './cena.js';
 import { openPhoto, ACCEPT } from './photo.js';
 import { MEANING, SHORT, PHRASES, HELLO, SPOKEN, clip } from './phrases.js';
 
@@ -21,7 +23,7 @@ S.log = list(S.log).filter(l => Number.isFinite(l.t) && typeof l.text === 'strin
 delete S.name; delete S.examples; if (!S.dogs.some(d => d.id === S.dog)) S.dog = S.dogs[0].id;
 const dog = (id = S.dog) => S.dogs.find(d => d.id === id), nameOf = d => d.name || (S.dogs.length > 1 ? 'Cachorro ' + (S.dogs.indexOf(d) + 1) : 'Seu golden');
 let full = false; const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); full = false; } catch { if (!full) setTimeout(() => status('Não consegui guardar o aprendizado neste navegador.')); full = true; } };
-let context = 'nenhum', last = null, stream = null, detector = null, ac = null, media = null, level = 0, on = false, speaking = false;
+let chain = [], context = 'nenhum', scene = '', matched = false, last = null, stream = null, detector = null, ac = null, media = null, level = 0, on = false, speaking = false;
 const hist = new Array(90).fill(0);
 const status = t => $('status').textContent = t;
 
@@ -85,13 +87,19 @@ export function interpret(ev) {
     const M = id.ids.map(i => think(nets, i, x, base).p), t = id.p.reduce((a, b) => a + b, 0) || 1;
     m.p = m.p.map((_, i) => M.reduce((q, r, j) => q + r[i] * id.p[j] / t, 0)); m.mixed = true;
   }
-  const r = judge(m.p, (CONTEXTS.find(c => c.id === context) || CONTEXTS[0]).prior), best = Object.keys(r.p).sort((p, q) => r.p[q] - r.p[p])[0];
-  if (quality(a, ev) < .5) r.sure = false;   // voz por cima ou latido quase no ruído: não afirma
+  // Junta com os trechos anteriores do mesmo cachorro e da mesma cena. Som ruim (voz por cima, ruído) não entra na soma.
+  const good = quality(a, ev) >= .5, now = ev.at ?? Date.now(); let sum = m.p, joined = 1;
+  if (ev.kind === 'latido' && good) {
+    chain = chain.filter(c => now - c.t < POOL.ms && c.dog === d.id && c.context === context && c.scene === scene).slice(1 - POOL.n);
+    chain.push({ t: now, dog: d.id, context, scene, p: m.p }); sum = pool(chain.map(c => c.p)); joined = chain.length;
+  }
+  const r = judge(sum, (CONTEXTS.find(c => c.id === context) || CONTEXTS[0]).prior), best = Object.keys(r.p).sort((p, q) => r.p[q] - r.p[p])[0];
+  if (!good) r.sure = false;   // voz por cima ou latido quase no ruído: não afirma
   let key = best, label = best;
   if (ev.kind !== 'latido') { label = ev.kind; key = ev.kind === 'rosnado' && context === 'brincadeira' ? 'rosnadoP' : ev.kind; }
   else if (!r.sure) key = 'unsure';
   else if ((context === 'comida' || context === 'passeio') && best !== 'A') key = context;
-  return { a, v, x, g, base, id, knows, m, r, best, label, key, kind: ev.kind, dogId: d.id, sureWho, context, phrase: pick(key), t: Date.now() };
+  return { joined, a, v, x, g, base, id, knows, m, r, best, label, key, kind: ev.kind, dogId: d.id, sureWho, context, scene, phrase: pick(key), t: Date.now() };
 }
 const pc = v => Math.round(v * 100) + '%', top3 = p => { const e = Object.entries(p).sort((a, b) => b[1] - a[1])[0]; return `${OUT[e[0]].toLowerCase()} (${pc(e[1])})`; };
 function agents(o) {
@@ -103,8 +111,8 @@ function agents(o) {
     A.push(['Identidade', !o.id ? (S.dogs.some(q => q.ex.filter(valid).length >= MIN_ID) ? 'Ainda estou treinando as redes. No próximo latido já opino.' : `Preciso de ${MIN_ID} latidos confirmados para reconhecer ${n}.`) : old ? `Ainda não conheço todos. Faltam latidos de ${S.dogs.filter(q => !o.id.ids.includes(q.id)).map(nameOf).join(', ')}.` : o.id.stranger ? `Parece outro cachorro (${pc(o.id.other)}).` : o.sureWho ? `Parece ${n} (${pc(o.id.p[o.id.ids.indexOf(o.dogId)])}).` : 'Não tenho certeza de quem latiu.', o.id && !old && !o.id.stranger]);
     A.push(['Intérprete', `Acho que é ${top3(o.g)}.`, 1]);
     A.push(['Memória', o.m.mixed ? `Sem saber quem latiu, misturei o que sei de cada um: ${top3({ A: o.m.p[0], C: o.m.p[1], P: o.m.p[2] })}.` : o.m.own ? `Pelo jeito de ${n}: ${top3({ A: o.m.own[0], C: o.m.own[1], P: o.m.own[2] })}. Peso ${pc(o.m.weight)}.` : `Ainda conheço pouco ${n}, então não opino.`, o.m.own]);
-    A.push(['Situação', o.context === 'nenhum' ? 'Você não informou.' : `Você marcou: ${CONTEXTS.find(c => c.id === o.context).label.toLowerCase()}.`, o.context !== 'nenhum']);
-    A.push(['Juiz', o.kind !== 'latido' ? `O som é ${o.kind}, então as opiniões sobre latido ficam de fora.` : o.r.sure ? `Decidi: ${top3(o.r.p)}.` : 'As opiniões não bastam. Prefiro dizer que não entendi.', o.r.sure || o.kind !== 'latido']);
+    A.push(['Situação', (o.scene ? `Você contou: “${o.scene}”. ` : '') + (o.context === 'nenhum' ? o.scene ? 'Não pesou na decisão.' : 'Você não informou.' : `${o.scene ? 'Considerei' : 'Você marcou'}: ${CONTEXTS.find(c => c.id === o.context).label.toLowerCase()}.`), o.context !== 'nenhum']);
+    A.push(['Juiz', o.kind !== 'latido' ? `O som é ${o.kind}, então as opiniões sobre latido ficam de fora.` : o.r.sure ? `Decidi: ${top3(o.r.p)}${o.joined > 1 ? `, somando ${o.joined} trechos seguidos` : ''}.` : 'As opiniões não bastam. Prefiro dizer que não entendi.', o.r.sure || o.kind !== 'latido']);
   }
   $('agents').replaceChildren(...A.map(([t, x, on]) => { const v = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = t; dd.textContent = x; if (on) v.className = 'on'; v.append(dt, dd); return v; }));
 }
@@ -129,7 +137,7 @@ function show(o) {
   $('why').textContent = `Medi ${w.join(', ')}.` + (o.kind !== 'latido' ? ` O tipo de som foi reconhecido como ${o.kind}; as barras acima valem para latidos.` : '');
   $('learned').textContent = '';
   if (teach && LABEL[o.context] && o.kind === 'latido') { o.who = S.dog; o.y = LABEL[o.context]; keep(); fixes(); $('phrase').textContent = `Aprendi: ${OUT[o.y].toLowerCase()} de ${nameOf(dog())}.`; $('sub').textContent = 'Modo treino ligado. Pode deixar latir mais.'; face(S.dog, undefined, 'Aprendendo este latido', 'yes'); return Promise.resolve(); }
-  fixes(); S.log.unshift({ t: o.t, text: o.phrase, label: o.label, sure: !guess, dog: many && o.sureWho ? nameOf(d) : '' }); S.log.length = Math.min(S.log.length, 60); save(); log();
+  fixes(); S.log.unshift({ scene: o.scene, t: o.t, text: o.phrase, label: o.label, sure: !guess, dog: many && o.sureWho ? nameOf(d) : '' }); S.log.length = Math.min(S.log.length, 60); save(); log();
   return teach ? Promise.resolve() : say(o.phrase, many && o.sureWho && !guess ? nameOf(d) : '');
 }
 // Guarda (ou move, ou apaga) o latido atual na memória do cachorro certo.
@@ -142,14 +150,14 @@ function keep() {
 function chips(box, items, on, act) { $(box).replaceChildren(...items.map(([k, t]) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', k === on); b.onclick = () => act(k); return b; })); }
 function fixes() {
   const o = last; if (!o) return; $('whoBox').hidden = S.dogs.length < 2 && !o.id?.stranger;
-  const learn = f => { if (o.kind !== 'latido') { $('learned').textContent = 'Por enquanto só aprendo com latidos, não com choro, rosnado, uivo ou ganido.'; return; } f(); keep(); fixes(); };
+  const learn = f => { if (o.kind !== 'latido') { $('learned').textContent = 'Por enquanto só aprendo com latidos, não com choro, rosnado, uivo ou ganido.'; return; } f(); chain = []; keep(); fixes(); };
   chips('who', [...S.dogs.map(d => [d.id, nameOf(d)]), ['outro', 'Outro cachorro']], o.who, k => learn(() => { o.who = k; if (o.r.sure) $('sub').textContent = `${k === 'outro' ? 'Outro cachorro' : nameOf(dog(k))}, em ${o.a.n > 1 ? o.a.n + ' latidos' : 'um latido'}.`; k === 'outro' ? face(null, 'Outro cachorro', 'Você confirmou', 'no') : face(k, undefined, 'Você confirmou', 'yes'); }));
   chips('fix', Object.entries(SHORT).map(([k, t]) => [k, k === o.best && o.kind === 'latido' && o.r.sure ? `Sim, ${t[0].toLowerCase() + t.slice(1)}` : t]), o.y, k => learn(() => o.y = k));
 }
 function log() {
-  $('empty').hidden = S.log.length > 0; $('clear').hidden = !S.log.length && !S.dogs.some(d => d.ex.length || d.old?.length);
+  $('empty').hidden = S.log.length > 0; $('clear').hidden = !S.log.length && !S.clips?.length && !S.dogs.some(d => d.ex.length || d.old?.length);
   $('log').replaceChildren(...S.log.map(l => { const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), d = new Date(l.t);
-    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; li.append(t, s); return li; }));
+    t.textContent = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); s.textContent = `${l.dog ? l.dog + ': ' : ''}${l.text} (${l.sure ? MEANING[l.label].split(':')[0].toLowerCase() : 'em dúvida'})`; if (typeof l.scene === 'string' && l.scene) { const c = document.createElement('small'); c.textContent = `Cena: ${l.scene}`; s.append(document.createElement('br'), c); } li.append(t, s); return li; }));
 }
 
 /* Escuta */
@@ -174,7 +182,7 @@ async function start() {
     await ready(); if (old()) return;
     await ac.audioWorklet.addModule('./tap.js'); if (old()) return;
   } catch (e) { console.error(e); if (old()) return; stop(); return status('Não consegui carregar o reconhecimento de som. Recarregue a página.'); }
-  const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; if (speaking) s.mute(true);
+  chain = []; const s = stream = new Stream(detector); s.onlevel = v => { if (stream === s) level = v; }; if (speaking) s.mute(true);
   s.onevent = ev => { const o = interpret(ev); if (o) show(o); };
   const src = ac.createMediaStreamSource(mic), tap = new AudioWorkletNode(ac, 'tap'); src.connect(tap); start.nodes = [src, tap];
   tap.port.onmessage = e => { if (stream === s) s.push(resample(e.data, ac.sampleRate)); };
@@ -194,27 +202,47 @@ async function resampleSlow(m, sr) {
   }
   return out;
 }
+// Abre um áudio ou vídeo e devolve os trechos com cachorro. Falha com `friendly` (o que dizer) ou `cancel` (a pessoa fez outra coisa).
+const fail = (friendly, cancel) => Object.assign(Error(friendly), { friendly, cancel });
+async function analyseFile(f, step) {
+  stop(); const me = job, check = () => { if (me !== job) throw fail('interrompido', true); };
+  if (!f.size) throw fail('Esse arquivo está vazio.');
+  if (f.size > 500 * 2 ** 20) throw fail('Esse arquivo é grande demais. Corte o trecho do latido e tente de novo.');
+  await ready(); check(); step('0%');
+  let b; try { b = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await f.arrayBuffer()); } catch (err) { console.warn(err); throw fail('Não consegui abrir esse arquivo. Tente MP3, WAV, M4A ou vídeo do celular.', me !== job); }
+  check(); const cut = b.duration > LONG + 1, m = new Float32Array(Math.min(b.length, b.sampleRate * LONG));
+  for (let c = 0; c < b.numberOfChannels; c++) { const q = b.getChannelData(c); for (let i = 0; i < m.length; i++) m[i] += q[i] / b.numberOfChannels; }
+  await breathe(); const x = await resampleSlow(m, b.sampleRate), ev = [], s = new Stream(detector); s.onevent = v => { v.at = v.t * 1000; ev.push(v); };
+  for (let i = 0; i < x.length; i += 1600) { s.push(x.subarray(i, i + 1600)); if (i % 16000 === 0) { step(pc(i / x.length)); await breathe(); check(); } }
+  for (let i = 0; i < 30; i++) s.push(new Float32Array(1600));
+  return { ev, cut, dur: b.duration, old: () => me !== job };
+}
 $('file').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return; stop(); const me = job, old = () => me !== job;
-  if (!f.size) return status('Esse arquivo está vazio.');
-  if (f.size > 500 * 2 ** 20) return status('Esse arquivo é grande demais. Corte o trecho do latido e tente de novo.');
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    await ready(); if (old()) return; status('Abrindo a gravação…');
-    let b; try { b = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await f.arrayBuffer()); } catch (err) { console.warn(err); if (!old()) status('Não consegui abrir esse arquivo. Tente MP3, WAV, M4A ou vídeo do celular.'); return; }
-    if (old()) return; const cut = b.duration > LONG + 1, m = new Float32Array(Math.min(b.length, b.sampleRate * LONG));
-    for (let c = 0; c < b.numberOfChannels; c++) { const q = b.getChannelData(c); for (let i = 0; i < m.length; i++) m[i] += q[i] / b.numberOfChannels; }
-    status('Analisando a gravação…'); await breathe();
-    const x = await resampleSlow(m, b.sampleRate), ev = [], s = new Stream(detector); s.onevent = v => ev.push(v);
-    for (let i = 0; i < x.length; i += 1600) { s.push(x.subarray(i, i + 1600)); if (i % 16000 === 0) { status(`Analisando a gravação… ${pc(i / x.length)}`); await breathe(); if (old()) return; } }
-    for (let i = 0; i < 30; i++) s.push(new Float32Array(1600));
-    const o = ev.map(v => interpret(v)).filter(Boolean), note = cut ? ' Analisei só os 2 primeiros minutos.' : '';
+    const r = await analyseFile(f, p => status(`Analisando a gravação… ${p}`)), note = r.cut ? ' Analisei só os 2 primeiros minutos.' : '';
+    chain = []; const o = r.ev.map(interpret).filter(Boolean); chain = [];
     if (!o.length) return status('Não encontrei latido nessa gravação.' + note);
-    status(`Encontrei ${o.length} ${o.length > 1 ? 'momentos' : 'momento'} na gravação.${note}`); for (const q of o) { if (old()) return; await show(q); }
-  } catch (err) { console.error(err); if (!old()) status('Não consegui analisar essa gravação. Recarregue a página e tente de novo.'); }
+    status(`Encontrei ${o.length} ${o.length > 1 ? 'momentos' : 'momento'} na gravação.${note}`); for (const q of o) { if (r.old()) return; await show(q); }
+  } catch (err) { if (err.cancel) return; if (!err.friendly) console.error(err); status(err.friendly || 'Não consegui analisar essa gravação. Recarregue a página e tente de novo.'); }
 };
+S.clips = cleanClips(S.clips, S.dogs);
+const clips = clipsUI({ $, S, save, retrain: () => retrain(), nameOf, dog, analyseFile, stop, hush, isFull: () => full, interpret: v => { const c = context, k = chain; context = 'nenhum'; chain = []; try { return interpret(v); } finally { context = c; chain = k; } } });
 
 /* Controles */
-$('contexts').replaceChildren(...CONTEXTS.map(c => { const b = document.createElement('button'); b.textContent = c.label; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', c.id === context); b.onclick = () => { context = c.id; [...$('contexts').children].forEach(q => q.setAttribute('aria-checked', q === b)); teachUI(); }; return b; }));
+$('contexts').replaceChildren(...CONTEXTS.map(c => { const b = document.createElement('button'); b.textContent = c.label; b.setAttribute('role', 'radio'); b.dataset.id = c.id; b.setAttribute('aria-checked', c.id === context); b.onclick = () => { if (matched || c.id === 'nenhum') tell(''); setContext(c.id); if (scene) note(`Certo: ${c.label.toLowerCase()}. A descrição vai junto para o diário.`); }; return b; }));
+function setContext(id) { context = id; for (const q of $('contexts').children) q.setAttribute('aria-checked', q.dataset.id === id); teachUI(); }
+// Descrição livre: o texto só escolhe a situação; não muda o som nem sai do aparelho.
+const note = t => { $('sceneNote').textContent = t; $('sceneNote').hidden = !t; };
+function tell(text) {
+  scene = text.replace(/\s+/g, ' ').trim().slice(0, 160); $('scene').value = scene; $('describe').setAttribute('aria-pressed', !!scene); matched = false; if (!scene) return note('');
+  const u = understand(scene), name = id => CONTEXTS.find(c => c.id === id).label; matched = u.ids.length === 1; setContext(matched ? u.ids[0] : 'nenhum');
+  note(u.hurt ? 'Se ele parece ter dor ou estar machucado, procure um veterinário. O app não avalia saúde.' : u.fear ? 'Anotei. Medo não está entre os significados que sei reconhecer, então decido só pelo som.' : matched ? `Entendi: ${name(u.ids[0]).toLowerCase()}. Se não for isso, toque na situação certa.` : u.ids.length ? `Pode ser ${u.ids.map(i => name(i).toLowerCase()).join(' ou ')}. Toque na que combina mais.` : 'Anotei, mas não associei a uma situação. Toque na mais parecida ou deixe eu decidir só pelo som.');
+}
+$('describe').onclick = () => { const open = $('sceneBox').hidden; $('sceneBox').hidden = !open; $('describe').setAttribute('aria-expanded', open); if (open) $('scene').focus(); };
+$('sceneBox').onsubmit = e => { e.preventDefault(); tell($('scene').value); if (!scene) return note('Escreva em poucas palavras o que está acontecendo.'); $('sceneBox').hidden = true; $('describe').setAttribute('aria-expanded', false); $('describe').focus(); };
+$('scene').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('sceneBox').requestSubmit(); } else if (e.key === 'Escape') $('describe').click(); };
+$('sceneClear').onclick = () => { tell(''); setContext('nenhum'); $('scene').focus(); };
 // Retrato: só mostra a foto quando há certeza. Sem dono certo, a imagem do app aparece desfocada.
 function face(id, name, note = '', kind = '') {
   const d = id && dog(id), has = !!d?.photo; $('photo').classList.toggle('unknown', !id);
@@ -233,7 +261,7 @@ function whois(o) {
   return [d.id, n, `Reconheci pelo latido: ${pc(o.id.p[o.id.ids.indexOf(d.id)])}`, 'yes'];
 }
 function dogsUI() {
-  $('dogs').hidden = S.dogs.length < 2; progress(); teachUI(); face(S.dog);
+  $('dogs').hidden = S.dogs.length < 2; clips.draw(); progress(); teachUI(); face(S.dog);
   $('dogs').replaceChildren(...S.dogs.map(d => { const b = document.createElement('button'); if (d.photo) { const i = new Image(); i.alt = ''; picture(i, d); b.append(i); } b.append(nameOf(d)); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', d.id === S.dog); b.onclick = () => { S.dog = d.id; save(); dogsUI(); }; return b; }));
 }
 
@@ -276,7 +304,7 @@ $('cardForm').onsubmit = async e => {
 function sureDel(v) { const b = $('cardDel'); b.dataset.ok = v ? 1 : ''; b.textContent = v ? 'Toque de novo para excluir' : 'Excluir cachorro'; }
 $('cardDel').onclick = () => {
   if (!$('cardDel').dataset.ok) { sureDel(true); return cardUI('Apaga a foto e tudo o que aprendi com este cachorro.'); }
-  job += on ? 0 : 1; hush(); S.dogs = S.dogs.filter(d => d.id !== draft.id); if (!dog()) S.dog = S.dogs[0].id;
+  job += on ? 0 : 1; hush(); clips.clear(draft.id); S.dogs = S.dogs.filter(d => d.id !== draft.id); if (!dog()) S.dog = S.dogs[0].id;
   if (last) { last = null; $('result').hidden = true; $('again').disabled = true; $('phrase').textContent = 'Cadastro excluído. Pode deixar latir.'; $('sub').textContent = 'Eu escuto, interpreto e respondo em voz alta.'; agents(); }
   nets = null; save(); $('card').close(); dogsUI(); retrain(); log();
 };
@@ -286,7 +314,7 @@ $('rate').value = S.rate; $('rate').onchange = e => { S.rate = +e.target.value; 
 $('voice').onchange = e => { S.voice = e.target.value; save(); say(HELLO); };
 dogsUI(); agents(); retrain();
 $('mute').checked = S.mute; $('mute').onchange = e => { S.mute = e.target.checked; save(); if (S.mute) hush(); };
-$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; }); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
+$('clear').onclick = e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar tudo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Apagar diário e aprendizado'; }, 4000); return; } S.log = []; S.dogs.forEach(d => { d.ex = []; d.old = []; }); clips.clear(); if (last) { last.ex = null; last.y = null; fixes(); $('learned').textContent = ''; } nets = null; save(); retrain(); log(); };
 new MutationObserver(() => $('again').disabled = !last).observe($('phrase'), { childList: true });
 log();
 

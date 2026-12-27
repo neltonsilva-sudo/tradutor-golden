@@ -130,3 +130,12 @@ export function judge(audio, prior) {
   const q = audio.map((v, i) => v * prior[L[i]]), s = q.reduce((a, b) => a + b, 0), p = q.map(v => v / s), b = p.indexOf(Math.max(...p));
   return { p: { A: p[0], C: p[1], P: p[2] }, conf: p[b], sure: p[b] >= SURE && audio[b] > 1 / 3 };
 }
+
+// Latidos seguidos costumam ter o mesmo motivo: soma as opiniões dos últimos trechos (até 3, em 1 minuto).
+// O expoente desconta que trechos vizinhos se repetem. Medido com cão fora do treino, som de casa simulado, mesmas 321 gravações: 219 -> 243 acertos.
+export const POOL = { n: 3, ms: 60000, a: .75 };
+export function pool(list) {
+  if (list.length < 2) return list[0].slice();
+  const z = list[0].map((_, i) => POOL.a * list.reduce((s, p) => s + Math.log(Math.max(1e-4, p[i])), 0)), m = Math.max(...z), e = z.map(v => Math.exp(v - m)), t = e.reduce((a, b) => a + b, 0);
+  return e.map(v => v / t);
+}
